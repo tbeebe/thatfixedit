@@ -29,11 +29,7 @@ Set `'environment' => 'test'` in that install's `app/config.php` (with its own d
 
 ## Test data
 
-
-```sh
-```
-
-Clean up by deleting that account's fixes.
+Mark an account as a test account on `/admin/users` and its fixes are labelled "Test data", marked noindex and left out of the sitemap. Load test content into such an account through the API, and clean up by deleting that account's fixes.
 
 ## Upgrading an existing install
 
