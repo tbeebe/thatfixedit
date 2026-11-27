@@ -1,0 +1,10 @@
+# Secrets: real config holds DB credentials. Copy app/config.sample.php to create it.
+app/config.php
+
+# Stray placeholder from the original server setup
+index.html
+
+# Local tool / editor files
+.claude/settings.local.json
+.DS_Store
+*.swp

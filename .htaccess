@@ -1,0 +1,28 @@
+Options -MultiViews -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Canonical host. HTTPS is enforced by Cloudflare; Apache sits behind a
+    # reverse proxy on plain HTTP, so never redirect on %{HTTPS} here (loops).
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteCond %{HTTP_HOST} ^www\. [NC]
+    RewriteRule ^ https://thatfixedit.info%{REQUEST_URI} [R=301,L]
+
+    # Never serve internals or dotfiles directly
+    RewriteRule ^(app|sql|bin)(/|$) - [F,L]
+    RewriteRule ^index\.html$ https://thatfixedit.info/ [R=301,L]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule (^|/)\. - [F,L]
+
+    # Everything that isn't a real file goes to the front controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "\.(css|js|svg|png|ico)$">
+        Header set Cache-Control "public, max-age=604800"
+    </FilesMatch>
+</IfModule>

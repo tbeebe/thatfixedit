@@ -1,0 +1,77 @@
+<?php
+/** @var string $content  @var array $meta */
+$site = config('site_name');
+$pageTitle = !empty($meta['title']) ? $meta['title'] . ' | ' . $site : $site . ' — ' . config('tagline');
+$user = current_user();
+$flash = flash();
+$q = $q ?? '';
+?><!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($pageTitle) ?></title>
+<?php if (!empty($meta['description'])): ?>
+<meta name="description" content="<?= e($meta['description']) ?>">
+<?php endif; ?>
+<?php if (!empty($meta['robots'])): ?>
+<meta name="robots" content="<?= e($meta['robots']) ?>">
+<?php endif; ?>
+<?php if (!empty($meta['canonical'])): ?>
+<link rel="canonical" href="<?= e($meta['canonical']) ?>">
+<meta property="og:url" content="<?= e($meta['canonical']) ?>">
+<?php endif; ?>
+<meta property="og:site_name" content="<?= e($site) ?>">
+<meta property="og:title" content="<?= e($meta['title'] ?? $site) ?>">
+<meta property="og:type" content="<?= e($meta['og_type'] ?? 'website') ?>">
+<?php if (!empty($meta['description'])): ?>
+<meta property="og:description" content="<?= e($meta['description']) ?>">
+<?php endif; ?>
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css?v=1">
+<?php if (!empty($meta['jsonld'])): ?>
+<script type="application/ld+json"><?= json_encode($meta['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<?php endif; ?>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">✓</span> <?= e($site) ?></a>
+    <form class="header-search" action="/search" method="get" role="search">
+      <label class="sr-only" for="hq">Search fixes</label>
+      <input id="hq" type="search" name="q" value="<?= e($q) ?>" placeholder="Search fixes…" autocomplete="off">
+    </form>
+    <nav class="nav">
+      <a href="/tags">Topics</a>
+      <?php if ($user): ?>
+        <a href="/submit" class="btn btn-small">Share a fix</a>
+        <a href="/my">My fixes</a>
+        <?php if ($user['is_admin']): ?><a href="/admin/users">Users</a><?php endif; ?>
+        <a href="/account" title="Account"><?= e($user['display_name']) ?></a>
+        <form action="/logout" method="post" class="inline"><?= csrf_field() ?><button class="linklike">Log out</button></form>
+      <?php else: ?>
+        <a href="/about">About</a>
+        <a href="/login">Log in</a>
+      <?php endif; ?>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+<?php if ($flash): ?><div class="flash" role="status"><?= e($flash) ?></div><?php endif; ?>
+<?= $content ?>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><?= e($site) ?> · Solutions worked out in conversations with Claude (an AI by Anthropic) and confirmed by the person who asked. Always test on a non-production system first.</p>
+    <p><a href="/about">About</a> · <a href="/tags">Topics</a> · <a href="/sitemap.xml">Sitemap</a></p>
+  </div>
+</footer>
+<?php foreach (['/assets/site.js', ...($meta['scripts'] ?? [])] as $src): ?>
+<script src="<?= e($src) ?>?v=1" defer></script>
+<?php endforeach; ?>
+</body>
+</html>

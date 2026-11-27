@@ -1,0 +1,196 @@
+<?php
+declare(strict_types=1);
+
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.status, f.published_at, f.updated_at, f.user_id, u.display_name AS author';
+
+function fix_url(array $f): string
+{
+    return '/fix/' . $f['id'] . '-' . $f['slug'];
+}
+
+function find_fix(int $id): ?array
+{
+    $st = db()->prepare('SELECT f.*, u.display_name AS author FROM fixes f LEFT JOIN users u ON u.id = f.user_id WHERE f.id = ?');
+    $st->execute([$id]);
+    return $st->fetch() ?: null;
+}
+
+function fix_messages(int $fixId): array
+{
+    $st = db()->prepare('SELECT role, content FROM messages WHERE fix_id = ? ORDER BY position');
+    $st->execute([$fixId]);
+    return $st->fetchAll();
+}
+
+/** Tags for many fixes at once: [fix_id => [[name, slug], ...]] */
+function tags_for(array $fixIds): array
+{
+    if (!$fixIds) {
+        return [];
+    }
+    $in = implode(',', array_fill(0, count($fixIds), '?'));
+    $st = db()->prepare("SELECT ft.fix_id, t.name, t.slug FROM fix_tags ft JOIN tags t ON t.id = ft.tag_id WHERE ft.fix_id IN ($in) ORDER BY t.name");
+    $st->execute(array_values($fixIds));
+    $out = [];
+    foreach ($st as $r) {
+        $out[$r['fix_id']][] = $r;
+    }
+    return $out;
+}
+
+function attach_tags(array $fixes): array
+{
+    $tags = tags_for(array_column($fixes, 'id'));
+    foreach ($fixes as &$f) {
+        $f['tags'] = $tags[$f['id']] ?? [];
+    }
+    return $fixes;
+}
+
+function recent_fixes(int $limit, int $offset = 0): array
+{
+    $st = db()->prepare('SELECT ' . FIX_LIST_COLS . " FROM fixes f LEFT JOIN users u ON u.id = f.user_id
+        WHERE f.status = 'published' ORDER BY f.published_at DESC LIMIT ? OFFSET ?");
+    $st->execute([$limit, $offset]);
+    return attach_tags($st->fetchAll());
+}
+
+function count_published(): int
+{
+    return (int)db()->query("SELECT COUNT(*) FROM fixes WHERE status = 'published'")->fetchColumn();
+}
+
+/** Full-text search with a LIKE fallback for short/rare terms. Returns [rows, total]. */
+function search_fixes(string $q, int $limit, int $offset): array
+{
+    $pdo = db();
+    $st = $pdo->prepare("SELECT COUNT(*) FROM fixes WHERE status = 'published' AND MATCH(title, summary, body_text) AGAINST (? IN NATURAL LANGUAGE MODE)");
+    $st->execute([$q]);
+    $total = (int)$st->fetchColumn();
+
+    if ($total > 0) {
+        $st = $pdo->prepare('SELECT ' . FIX_LIST_COLS . ",
+                (MATCH(f.title) AGAINST (? IN NATURAL LANGUAGE MODE) * 3
+                 + MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)) AS score
+            FROM fixes f LEFT JOIN users u ON u.id = f.user_id
+            WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)
+            ORDER BY score DESC, f.published_at DESC LIMIT ? OFFSET ?");
+        $st->execute([$q, $q, $q, $limit, $offset]);
+        return [attach_tags($st->fetchAll()), $total];
+    }
+
+    // Fallback: every term must appear somewhere (handles "7.2", "lp", etc.)
+    $terms = array_slice(array_filter(preg_split('/\s+/', $q) ?: [], fn($t) => $t !== ''), 0, 8);
+    if (!$terms) {
+        return [[], 0];
+    }
+    $where = [];
+    $params = [];
+    foreach ($terms as $t) {
+        $like = '%' . addcslashes($t, '%_\\') . '%';
+        $where[] = '(f.title LIKE ? OR f.summary LIKE ? OR f.body_text LIKE ?)';
+        array_push($params, $like, $like, $like);
+    }
+    $cond = "f.status = 'published' AND " . implode(' AND ', $where);
+    $st = $pdo->prepare("SELECT COUNT(*) FROM fixes f WHERE $cond");
+    $st->execute($params);
+    $total = (int)$st->fetchColumn();
+    $st = $pdo->prepare('SELECT ' . FIX_LIST_COLS . " FROM fixes f LEFT JOIN users u ON u.id = f.user_id
+        WHERE $cond ORDER BY f.published_at DESC LIMIT ? OFFSET ?");
+    $st->execute([...$params, $limit, $offset]);
+    return [attach_tags($st->fetchAll()), $total];
+}
+
+function find_tag(string $slug): ?array
+{
+    $st = db()->prepare('SELECT * FROM tags WHERE slug = ?');
+    $st->execute([$slug]);
+    return $st->fetch() ?: null;
+}
+
+function fixes_by_tag(int $tagId, int $limit, int $offset): array
+{
+    $st = db()->prepare("SELECT COUNT(*) FROM fix_tags ft JOIN fixes f ON f.id = ft.fix_id WHERE ft.tag_id = ? AND f.status = 'published'");
+    $st->execute([$tagId]);
+    $total = (int)$st->fetchColumn();
+    $st = db()->prepare('SELECT ' . FIX_LIST_COLS . " FROM fix_tags ft JOIN fixes f ON f.id = ft.fix_id LEFT JOIN users u ON u.id = f.user_id
+        WHERE ft.tag_id = ? AND f.status = 'published' ORDER BY f.published_at DESC LIMIT ? OFFSET ?");
+    $st->execute([$tagId, $limit, $offset]);
+    return [attach_tags($st->fetchAll()), $total];
+}
+
+function all_tags_with_counts(int $limit = 500): array
+{
+    $st = db()->prepare("SELECT t.name, t.slug, COUNT(*) AS n FROM tags t
+        JOIN fix_tags ft ON ft.tag_id = t.id JOIN fixes f ON f.id = ft.fix_id AND f.status = 'published'
+        GROUP BY t.id ORDER BY n DESC, t.name LIMIT ?");
+    $st->execute([$limit]);
+    return $st->fetchAll();
+}
+
+function parse_tags(string $raw): array
+{
+    $out = [];
+    foreach (preg_split('/[,;\n]+/', $raw) ?: [] as $t) {
+        $t = trim(preg_replace('/\s+/', ' ', $t) ?? '');
+        if ($t === '') {
+            continue;
+        }
+        $t = substr($t, 0, 50);
+        $out[slugify($t, 60)] = $t;
+    }
+    return array_slice($out, 0, 10, true);
+}
+
+/**
+ * Create or update a fix. $data: title, summary, tags (raw string), status, messages [[role, content], ...]
+ * Returns the fix id.
+ */
+function save_fix(?int $id, int $userId, array $data): int
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $bodyText = implode("\n\n", array_column($data['messages'], 'content'));
+        $slug = slugify($data['title']);
+        $publish = $data['status'] === 'published';
+
+        if ($id === null) {
+            $st = $pdo->prepare('INSERT INTO fixes (user_id, slug, title, summary, body_text, status, published_at)
+                VALUES (?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
+            $st->execute([$userId, $slug, $data['title'], $data['summary'], $bodyText, $data['status']]);
+            $id = (int)$pdo->lastInsertId();
+        } else {
+            $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, body_text = ?, status = ?,
+                published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?');
+            $st->execute([$slug, $data['title'], $data['summary'], $bodyText, $data['status'], $id]);
+            $pdo->prepare('DELETE FROM messages WHERE fix_id = ?')->execute([$id]);
+            $pdo->prepare('DELETE FROM fix_tags WHERE fix_id = ?')->execute([$id]);
+        }
+
+        $st = $pdo->prepare('INSERT INTO messages (fix_id, position, role, content) VALUES (?, ?, ?, ?)');
+        foreach (array_values($data['messages']) as $pos => $m) {
+            $st->execute([$id, $pos, $m['role'], $m['content']]);
+        }
+
+        $findTag = $pdo->prepare('SELECT id FROM tags WHERE slug = ?');
+        $addTag = $pdo->prepare('INSERT INTO tags (name, slug) VALUES (?, ?)');
+        $link = $pdo->prepare('INSERT IGNORE INTO fix_tags (fix_id, tag_id) VALUES (?, ?)');
+        foreach (parse_tags($data['tags']) as $tslug => $tname) {
+            $findTag->execute([$tslug]);
+            $tid = $findTag->fetchColumn();
+            if (!$tid) {
+                $addTag->execute([$tname, $tslug]);
+                $tid = $pdo->lastInsertId();
+            }
+            $link->execute([$id, $tid]);
+        }
+        $pdo->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
+
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $ex) {
+        $pdo->rollBack();
+        throw $ex;
+    }
+}

@@ -1,0 +1,34 @@
+<?php /** @var array $fix @var array $messages */ ?>
+<article class="fix">
+  <header class="fix-header">
+    <?php if ($fix['status'] !== 'published'): ?><p class="notice">Draft — only you and admins can see this page.</p><?php endif; ?>
+    <h1><?= e($fix['title']) ?></h1>
+    <p class="meta">
+      <?php foreach ($fix['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
+      <span>Shared by <?= e($fix['author'] ?? 'Former contributor') ?></span>
+      <?php if ($fix['published_at']): ?><span><time datetime="<?= e(iso_date($fix['published_at'])) ?>"><?= e(fmt_date($fix['published_at'])) ?></time></span><?php endif; ?>
+      <?php if ($fix['published_at'] && strtotime($fix['updated_at']) - strtotime($fix['published_at']) > 86400): ?>
+        <span>Updated <time datetime="<?= e(iso_date($fix['updated_at'])) ?>"><?= e(fmt_date($fix['updated_at'])) ?></time></span>
+      <?php endif; ?>
+    </p>
+    <?php if (can_edit($fix)): ?>
+      <p class="owner-actions"><a class="btn btn-small btn-ghost" href="/fix/<?= (int)$fix['id'] ?>/edit">Edit</a></p>
+    <?php endif; ?>
+  </header>
+
+  <section class="the-fix" aria-labelledby="the-fix-h">
+    <h2 id="the-fix-h"><span aria-hidden="true">✓</span> The fix</h2>
+    <div class="prose"><?= md($fix['summary']) ?></div>
+  </section>
+
+  <section class="conversation" aria-labelledby="conv-h">
+    <h2 id="conv-h">The full conversation</h2>
+    <p class="conv-note">The original back-and-forth with Claude that led to the fix above.</p>
+    <?php foreach ($messages as $i => $m): ?>
+      <div class="turn turn-<?= $m['role'] === 'assistant' ? 'claude' : 'user' ?>" id="turn-<?= $i + 1 ?>">
+        <div class="turn-who"><?= $m['role'] === 'assistant' ? 'Claude' : 'Question' ?></div>
+        <div class="turn-body prose"><?= md($m['content']) ?></div>
+      </div>
+    <?php endforeach; ?>
+  </section>
+</article>

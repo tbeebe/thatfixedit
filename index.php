@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/app/bootstrap.php';
+require APP_DIR . '/controllers.php';
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+if ($path !== '/' && str_ends_with($path, '/')) {
+    redirect(rtrim($path, '/') . (isset($_SERVER['QUERY_STRING']) && $_SERVER['QUERY_STRING'] !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''), 301);
+}
+
+$routes = [
+    ['GET',  '#^/$#',                         'page_home'],
+    ['GET',  '#^/search$#',                   'page_search'],
+    ['GET',  '#^/fix/(\d+)(?:-([a-z0-9-]*))?$#', 'page_fix'],
+    ['GET',  '#^/tags$#',                     'page_tags'],
+    ['GET',  '#^/tag/([a-z0-9-]+)$#',         'page_tag'],
+    ['GET',  '#^/about$#',                    'page_about'],
+    ['GET',  '#^/sitemap\.xml$#',             'page_sitemap'],
+    ['GET',  '#^/robots\.txt$#',              'page_robots'],
+
+    ['GET',  '#^/login$#',                    'page_login'],
+    ['POST', '#^/login$#',                    'do_login'],
+    ['POST', '#^/logout$#',                   'do_logout'],
+
+    ['GET',  '#^/submit$#',                   'page_submit'],
+    ['POST', '#^/submit$#',                   'do_submit'],
+    ['GET',  '#^/fix/(\d+)/edit$#',           'page_edit'],
+    ['POST', '#^/fix/(\d+)/edit$#',           'do_edit'],
+    ['POST', '#^/fix/(\d+)/delete$#',         'do_delete'],
+    ['GET',  '#^/my$#',                       'page_my'],
+    ['GET',  '#^/account$#',                  'page_account'],
+    ['POST', '#^/account$#',                  'do_account'],
+
+    ['GET',  '#^/admin/users$#',              'page_admin_users'],
+    ['POST', '#^/admin/users$#',              'do_admin_users'],
+];
+
+try {
+    $allowed = false;
+    foreach ($routes as [$m, $re, $handler]) {
+        if (preg_match($re, $path, $args)) {
+            if ($m === $method || ($m === 'GET' && $method === 'HEAD')) {
+                array_shift($args);
+                $handler(...$args);
+                exit;
+            }
+            $allowed = true;
+        }
+    }
+    if ($allowed) {
+        http_response_code(405);
+        exit('Method not allowed');
+    }
+    abort(404);
+} catch (PDOException $ex) {
+    error_log('[thatfixedit] DB error: ' . $ex->getMessage());
+    http_response_code(500);
+    exit('Database error. Please try again shortly.');
+}

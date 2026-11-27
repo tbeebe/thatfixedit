@@ -1,0 +1,482 @@
+<?php
+declare(strict_types=1);
+
+function current_page(): int
+{
+    return max(1, min(1000, (int)($_GET['page'] ?? 1)));
+}
+
+/* ======================= public pages ======================= */
+
+function page_home(): never
+{
+    $per = (int)config('per_page');
+    $page = current_page();
+    $total = count_published();
+    render('home', [
+        'fixes' => recent_fixes($per, ($page - 1) * $per),
+        'tags'  => all_tags_with_counts(30),
+        'pager' => pagination($page, $total, $per, ''),
+        'page'  => $page,
+    ], [
+        'title'       => $page > 1 ? "Recent fixes – page $page" : null,
+        'description' => config('tagline'),
+        'canonical'   => url($page > 1 ? "/?page=$page" : '/'),
+        'jsonld'      => $page === 1 ? [
+            '@context' => 'https://schema.org',
+            '@type' => 'WebSite',
+            'name' => config('site_name'),
+            'url' => url('/'),
+            'potentialAction' => [
+                '@type' => 'SearchAction',
+                'target' => url('/search?q={search_term_string}'),
+                'query-input' => 'required name=search_term_string',
+            ],
+        ] : null,
+    ]);
+}
+
+function page_search(): never
+{
+    $q = trim(substr((string)($_GET['q'] ?? ''), 0, 200));
+    $per = (int)config('per_page');
+    $page = current_page();
+    [$fixes, $total] = $q === '' ? [[], 0] : search_fixes($q, $per, ($page - 1) * $per);
+    render('search', [
+        'q' => $q,
+        'fixes' => $fixes,
+        'total' => $total,
+        'pager' => pagination($page, $total, $per, 'q=' . rawurlencode($q)),
+    ], [
+        'title'  => $q === '' ? 'Search' : "Search: $q",
+        'robots' => 'noindex, follow',
+    ]);
+}
+
+function page_fix(string $id, string $slug = ''): never
+{
+    $fix = find_fix((int)$id);
+    if (!$fix || ($fix['status'] !== 'published' && !can_edit($fix))) {
+        abort(404);
+    }
+    if ($fix['status'] === 'published' && $slug !== $fix['slug']) {
+        redirect(fix_url($fix), 301);
+    }
+    $messages = fix_messages((int)$fix['id']);
+    $fix['tags'] = tags_for([$fix['id']])[$fix['id']] ?? [];
+    $desc = truncate(plain_text($fix['summary']), 155);
+
+    render('fix', ['fix' => $fix, 'messages' => $messages], [
+        'title'       => $fix['title'],
+        'description' => $desc,
+        'canonical'   => url(fix_url($fix)),
+        'robots'      => $fix['status'] === 'published' ? null : 'noindex',
+        'og_type'     => 'article',
+        'jsonld'      => [
+            '@context' => 'https://schema.org',
+            '@type' => 'TechArticle',
+            'headline' => truncate($fix['title'], 110),
+            'description' => $desc,
+            'url' => url(fix_url($fix)),
+            'mainEntityOfPage' => url(fix_url($fix)),
+            'datePublished' => iso_date($fix['published_at'] ?? $fix['created_at']),
+            'dateModified' => iso_date($fix['updated_at']),
+            'author' => ['@type' => 'Person', 'name' => $fix['author'] ?? 'Former contributor'],
+            'publisher' => ['@type' => 'Organization', 'name' => config('site_name'), 'url' => url('/')],
+            'keywords' => implode(', ', array_column($fix['tags'], 'name')),
+            'articleSection' => 'Technical fixes',
+        ],
+    ]);
+}
+
+function page_tags(): never
+{
+    render('tags', ['tags' => all_tags_with_counts()], [
+        'title' => 'All topics',
+        'description' => 'Browse technical fixes by topic.',
+        'canonical' => url('/tags'),
+    ]);
+}
+
+function page_tag(string $slug): never
+{
+    $tag = find_tag($slug);
+    if (!$tag) {
+        abort(404);
+    }
+    $per = (int)config('per_page');
+    $page = current_page();
+    [$fixes, $total] = fixes_by_tag((int)$tag['id'], $per, ($page - 1) * $per);
+    if ($total === 0) {
+        abort(404);
+    }
+    render('tag', [
+        'tag' => $tag,
+        'fixes' => $fixes,
+        'total' => $total,
+        'pager' => pagination($page, $total, $per, ''),
+    ], [
+        'title' => $tag['name'] . ' fixes' . ($page > 1 ? " – page $page" : ''),
+        'description' => "$total solved " . $tag['name'] . ' problem' . ($total === 1 ? '' : 's') . ', with the full troubleshooting conversation.',
+        'canonical' => url('/tag/' . $tag['slug'] . ($page > 1 ? "?page=$page" : '')),
+    ]);
+}
+
+function page_about(): never
+{
+    render('about', [], ['title' => 'About', 'canonical' => url('/about')]);
+}
+
+function page_sitemap(): never
+{
+    header('Content-Type: application/xml; charset=utf-8');
+    $rows = db()->query("SELECT id, slug, updated_at FROM fixes WHERE status = 'published' ORDER BY published_at DESC LIMIT 50000");
+    echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+    echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+    echo '<url><loc>' . e(url('/')) . "</loc><changefreq>daily</changefreq></url>\n";
+    echo '<url><loc>' . e(url('/tags')) . "</loc><changefreq>weekly</changefreq></url>\n";
+    foreach ($rows as $r) {
+        echo '<url><loc>' . e(url(fix_url($r))) . '</loc><lastmod>' . date('Y-m-d', strtotime($r['updated_at'])) . "</lastmod></url>\n";
+    }
+    foreach (all_tags_with_counts(5000) as $t) {
+        echo '<url><loc>' . e(url('/tag/' . $t['slug'])) . "</loc></url>\n";
+    }
+    echo '</urlset>';
+    exit;
+}
+
+function page_robots(): never
+{
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "User-agent: *\n";
+    foreach (['/login', '/logout', '/submit', '/my', '/account', '/admin/', '/search'] as $p) {
+        echo "Disallow: $p\n";
+    }
+    echo "\nSitemap: " . url('/sitemap.xml') . "\n";
+    exit;
+}
+
+/* ======================= auth ======================= */
+
+function safe_next(?string $next): string
+{
+    $next = (string)$next;
+    return (str_starts_with($next, '/') && !str_starts_with($next, '//') && !str_contains($next, '\\')) ? $next : '/my';
+}
+
+function page_login(array $vars = []): never
+{
+    if (current_user()) {
+        redirect(safe_next($_GET['next'] ?? null));
+    }
+    csrf_token();
+    render('login', $vars + ['next' => safe_next($_GET['next'] ?? null), 'error' => null, 'username' => ''], [
+        'title' => 'Log in', 'robots' => 'noindex',
+    ]);
+}
+
+function do_login(): never
+{
+    check_csrf();
+    $username = trim((string)($_POST['username'] ?? ''));
+    $password = (string)($_POST['password'] ?? '');
+    $next = safe_next($_POST['next'] ?? null);
+    $pdo = db();
+    $ip = client_ip();
+    $win = (int)config('login_window_min');
+    $max = (int)config('login_max_attempts');
+
+    $pdo->exec("DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY");
+    $st = $pdo->prepare('SELECT
+            SUM(ip = ?) AS by_ip, SUM(username = ?) AS by_user
+        FROM login_attempts WHERE attempted_at > NOW() - INTERVAL ? MINUTE');
+    $st->execute([$ip, $username, $win]);
+    $c = $st->fetch();
+    if ((int)$c['by_ip'] >= $max || (int)$c['by_user'] >= $max) {
+        http_response_code(429);
+        page_login_form("Too many failed attempts. Wait $win minutes and try again.", $username, $next);
+    }
+
+    $st = $pdo->prepare('SELECT id, password_hash FROM users WHERE username = ?');
+    $st->execute([$username]);
+    $u = $st->fetch();
+    // Always run a hash check so timing doesn't reveal valid usernames
+    $hash = $u['password_hash'] ?? '$2y$12$59A4X3FdNkM6ZUzNW76nReAdqsWC5I5x7H0VTzIp1tzsKnvmwbhoC';
+    if (!password_verify($password, $hash) || !$u) {
+        $pdo->prepare('INSERT INTO login_attempts (ip, username) VALUES (?, ?)')->execute([$ip, substr($username, 0, 50)]);
+        page_login_form('Wrong username or password.', $username, $next);
+    }
+
+    if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) {
+        $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $u['id']]);
+    }
+    $pdo->prepare('DELETE FROM login_attempts WHERE username = ?')->execute([$username]);
+    $pdo->prepare('UPDATE users SET last_login_at = NOW() WHERE id = ?')->execute([$u['id']]);
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int)$u['id'];
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    redirect($next);
+}
+
+function page_login_form(string $error, string $username, string $next): never
+{
+    render('login', ['error' => $error, 'username' => $username, 'next' => $next], ['title' => 'Log in', 'robots' => 'noindex']);
+}
+
+function do_logout(): never
+{
+    check_csrf();
+    $_SESSION = [];
+    session_destroy();
+    setcookie('tfi_sess', '', ['expires' => 1, 'path' => '/', 'secure' => request_is_https(), 'httponly' => true, 'samesite' => 'Lax']);
+    redirect('/');
+}
+
+/* ======================= contributing ======================= */
+
+function empty_fix_form(): array
+{
+    return [
+        'title' => '', 'summary' => '', 'tags' => '', 'status' => 'published',
+        'messages' => [['role' => 'user', 'content' => ''], ['role' => 'assistant', 'content' => '']],
+    ];
+}
+
+/** Read and validate the editor form. Returns [data, errors]. */
+function read_fix_form(): array
+{
+    $data = [
+        'title'   => trim(preg_replace('/\s+/u', ' ', (string)($_POST['title'] ?? '')) ?? ''),
+        'summary' => trim(str_replace("\r\n", "\n", (string)($_POST['summary'] ?? ''))),
+        'tags'    => trim((string)($_POST['tags'] ?? '')),
+        'status'  => ($_POST['status'] ?? '') === 'draft' ? 'draft' : 'published',
+        'messages' => [],
+    ];
+    $roles = (array)($_POST['role'] ?? []);
+    $contents = (array)($_POST['content'] ?? []);
+    foreach ($contents as $k => $content) {
+        $content = trim(str_replace("\r\n", "\n", (string)$content));
+        if ($content === '') {
+            continue;
+        }
+        $data['messages'][] = [
+            'role' => ($roles[$k] ?? '') === 'assistant' ? 'assistant' : 'user',
+            'content' => $content,
+        ];
+    }
+
+    $errors = [];
+    if ($data['title'] === '') {
+        $errors[] = 'Give it a title — ideally the question as someone would search for it.';
+    } elseif (strlen($data['title']) > 200) {
+        $errors[] = 'Title is too long (200 characters max).';
+    }
+    if ($data['summary'] === '') {
+        $errors[] = '"The Fix" summary is required — it\'s what readers (and Google) see first.';
+    }
+    if (count($data['messages']) < 2) {
+        $errors[] = 'Add at least one question and one answer to the conversation.';
+    }
+    if (strlen(implode('', array_column($data['messages'], 'content'))) > 2_000_000) {
+        $errors[] = 'Conversation is too large (2 MB max).';
+    }
+    return [$data, $errors];
+}
+
+function editor(array $form, array $errors, array $warnings, ?array $fix): never
+{
+    if (count($form['messages']) === 0) {
+        $form['messages'] = empty_fix_form()['messages'];
+    }
+    render('editor', compact('form', 'errors', 'warnings', 'fix'), [
+        'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
+        'robots' => 'noindex',
+        'scripts' => ['/assets/editor.js'],
+    ]);
+}
+
+/** Validate, scan for sensitive data, save. Re-renders the editor on problems. */
+function handle_fix_post(?array $fix): never
+{
+    $user = require_login();
+    check_csrf();
+    [$data, $errors] = read_fix_form();
+    $warnings = [];
+    if (!$errors && $data['status'] === 'published' && empty($_POST['ack_sensitive'])) {
+        $warnings = sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . implode("\n", array_column($data['messages'], 'content')));
+    }
+    if ($errors || $warnings) {
+        editor($data, $errors, $warnings, $fix);
+    }
+    $id = save_fix($fix ? (int)$fix['id'] : null, (int)$user['id'], $data);
+    flash($data['status'] === 'published' ? 'Published! Thanks for sharing.' : 'Saved as a draft. Only you (and admins) can see it.');
+    redirect(fix_url(find_fix($id)));
+}
+
+function page_submit(): never
+{
+    require_login();
+    csrf_token();
+    editor(empty_fix_form(), [], [], null);
+}
+
+function do_submit(): never
+{
+    handle_fix_post(null);
+}
+
+function editable_fix(string $id): array
+{
+    require_login();
+    $fix = find_fix((int)$id);
+    if (!$fix) {
+        abort(404);
+    }
+    if (!can_edit($fix)) {
+        abort(403, 'You can only edit fixes you posted.');
+    }
+    return $fix;
+}
+
+function page_edit(string $id): never
+{
+    $fix = editable_fix($id);
+    csrf_token();
+    $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
+    editor([
+        'title' => $fix['title'],
+        'summary' => $fix['summary'],
+        'tags' => implode(', ', array_column($tags, 'name')),
+        'status' => $fix['status'],
+        'messages' => fix_messages((int)$fix['id']),
+    ], [], [], $fix);
+}
+
+function do_edit(string $id): never
+{
+    handle_fix_post(editable_fix($id));
+}
+
+function do_delete(string $id): never
+{
+    $fix = editable_fix($id);
+    check_csrf();
+    db()->prepare('DELETE FROM fixes WHERE id = ?')->execute([$fix['id']]);
+    db()->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
+    flash('Deleted "' . $fix['title'] . '".');
+    redirect('/my');
+}
+
+function page_my(): never
+{
+    $u = require_login();
+    $sql = 'SELECT ' . FIX_LIST_COLS . ' FROM fixes f LEFT JOIN users u ON u.id = f.user_id';
+    $all = $u['is_admin'] && ($_GET['all'] ?? '') === '1';
+    $st = db()->prepare($sql . ($all ? '' : ' WHERE f.user_id = ?') . ' ORDER BY f.updated_at DESC LIMIT 500');
+    $st->execute($all ? [] : [$u['id']]);
+    csrf_token();
+    render('my', ['fixes' => attach_tags($st->fetchAll()), 'all' => $all], ['title' => $all ? 'All fixes' : 'My fixes', 'robots' => 'noindex']);
+}
+
+/* ======================= account ======================= */
+
+function page_account(?string $error = null): never
+{
+    require_login();
+    csrf_token();
+    render('account', ['error' => $error], ['title' => 'Account', 'robots' => 'noindex']);
+}
+
+function do_account(): never
+{
+    $u = require_login();
+    check_csrf();
+    $st = db()->prepare('SELECT password_hash FROM users WHERE id = ?');
+    $st->execute([$u['id']]);
+    $hash = (string)$st->fetchColumn();
+    $new = (string)($_POST['new_password'] ?? '');
+    if (!password_verify((string)($_POST['current_password'] ?? ''), $hash)) {
+        page_account('Current password is wrong.');
+    }
+    if (strlen($new) < 10) {
+        page_account('New password must be at least 10 characters.');
+    }
+    if ($new !== ($_POST['confirm_password'] ?? '')) {
+        page_account("New passwords don't match.");
+    }
+    db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+    session_regenerate_id(true);
+    flash('Password changed.');
+    redirect('/account');
+}
+
+/* ======================= admin ======================= */
+
+function page_admin_users(?string $error = null): never
+{
+    require_admin();
+    csrf_token();
+    $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
+        (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
+    render('admin_users', ['users' => $users, 'error' => $error], ['title' => 'Manage users', 'robots' => 'noindex']);
+}
+
+function do_admin_users(): never
+{
+    $me = require_admin();
+    check_csrf();
+    $pdo = db();
+    $action = (string)($_POST['action'] ?? '');
+    $uid = (int)($_POST['user_id'] ?? 0);
+
+    switch ($action) {
+        case 'create':
+            $username = strtolower(trim((string)($_POST['username'] ?? '')));
+            $display = trim((string)($_POST['display_name'] ?? '')) ?: $username;
+            $pass = (string)($_POST['password'] ?? '');
+            if (!preg_match('/^[a-z0-9_.-]{3,50}$/', $username)) {
+                page_admin_users('Username must be 3–50 characters: letters, numbers, . _ -');
+            }
+            if (strlen($pass) < 10) {
+                page_admin_users('Password must be at least 10 characters.');
+            }
+            $st = $pdo->prepare('SELECT 1 FROM users WHERE username = ?');
+            $st->execute([$username]);
+            if ($st->fetch()) {
+                page_admin_users("Username \"$username\" is taken.");
+            }
+            $pdo->prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)')
+                ->execute([$username, substr($display, 0, 100), password_hash($pass, PASSWORD_DEFAULT), !empty($_POST['is_admin']) ? 1 : 0]);
+            flash("Created user $username.");
+            break;
+
+        case 'reset':
+            $pass = (string)($_POST['password'] ?? '');
+            if (strlen($pass) < 10) {
+                page_admin_users('Password must be at least 10 characters.');
+            }
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $uid]);
+            flash('Password reset.');
+            break;
+
+        case 'toggle_admin':
+            if ($uid === (int)$me['id']) {
+                page_admin_users("You can't remove your own admin rights.");
+            }
+            $pdo->prepare('UPDATE users SET is_admin = 1 - is_admin WHERE id = ?')->execute([$uid]);
+            flash('Admin rights updated.');
+            break;
+
+        case 'delete':
+            if ($uid === (int)$me['id']) {
+                page_admin_users("You can't delete yourself.");
+            }
+            $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
+            flash('User deleted. Their published fixes remain, credited to "Former contributor".');
+            break;
+
+        default:
+            abort(400);
+    }
+    redirect('/admin/users');
+}
