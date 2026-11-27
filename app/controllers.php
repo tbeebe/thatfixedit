@@ -673,6 +673,8 @@ function page_admin_review(?string $error = null): never
     unset($r);
     $terms = db()->query('SELECT mt.*, u.username FROM moderation_terms mt LEFT JOIN users u ON u.id = mt.created_by ORDER BY mt.tier, mt.term')->fetchAll();
     render('admin_review', [
+        'reports' => $history ? [] : open_report_groups(),
+        'reportHistory' => $history ? report_history() : [],
         'rows' => $rows,
         'history' => $history,
         'terms' => $terms,
@@ -707,6 +709,12 @@ function do_admin_review(): never
             flash('Term removed.');
         }
         redirect('/admin/review#terms');
+    }
+
+    if (in_array($action, ['report_keep', 'report_ask', 'report_unpublish', 'report_delete'], true)) {
+        $rnote = trim(substr((string)($_POST['note'] ?? ''), 0, 2000));
+        flash(resolve_reports((int)($_POST['fix_id'] ?? 0), substr($action, 7), $rnote === '' ? null : $rnote, $me));
+        redirect('/admin/review');
     }
 
     if ($action === 'reopen') { // a rejected item goes back to the Open list
@@ -801,4 +809,39 @@ function do_messages(): never
         flash('All messages deleted.');
     }
     redirect('/messages');
+}
+
+/* ======================= reader reports ======================= */
+
+function reportable_fix(string $id): array
+{
+    $fix = find_fix((int)$id);
+    if (!$fix || $fix['status'] !== 'published') {
+        abort(404);
+    }
+    return $fix;
+}
+
+function page_report(string $id, ?string $error = null, array $form = []): never
+{
+    $fix = reportable_fix($id);
+    csrf_token(); // starts a session only here, so fix pages themselves stay cookie-free
+    render('report', ['fix' => $fix, 'error' => $error, 'form' => $form + ['reason' => '', 'details' => '']],
+        ['title' => 'Report: ' . $fix['title'], 'robots' => 'noindex']);
+}
+
+function do_report(string $id): never
+{
+    $fix = reportable_fix($id);
+    check_csrf();
+    $form = ['reason' => (string)($_POST['reason'] ?? ''), 'details' => (string)($_POST['details'] ?? '')];
+    // Honeypot: a field people never see. Bots that fill it get a normal-looking thank-you.
+    if (trim((string)($_POST['website'] ?? '')) === '') {
+        $u = current_user();
+        if ($err = save_report($fix, $form['reason'], $form['details'], $u ? (int)$u['id'] : null)) {
+            page_report($id, $err, $form);
+        }
+    }
+    flash('Thanks for the report. An admin will take a look.');
+    redirect(fix_url($fix));
 }

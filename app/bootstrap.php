@@ -15,6 +15,7 @@ require APP_DIR . '/markdown.php';
 require APP_DIR . '/models.php';
 require APP_DIR . '/moderation.php';
 require APP_DIR . '/messages.php';
+require APP_DIR . '/reports.php';
 
 if (PHP_SAPI !== 'cli') {
     $https = request_is_https();

@@ -41,6 +41,7 @@ mariadb -u <user> -p <database> < sql/migrations/003_ai_used.sql
 mariadb -u <user> -p <database> < sql/migrations/004_test_accounts.sql
 mariadb -u <user> -p <database> < sql/migrations/005_moderation.sql
 mariadb -u <user> -p <database> < sql/migrations/006_messages.sql
+mariadb -u <user> -p <database> < sql/migrations/007_reports.sql
 ```
 
 ## Moderation
@@ -56,6 +57,14 @@ Users get messages from admins under **Messages** (unread count in the nav). Mos
 held for review, approved, not approved, removed, and published/unpublished by an admin. Admins can
 add a note when deciding a review item, and send one-off messages from **Users**. API clients can
 read them with `GET /api/messages` (see `docs/API.md`).
+
+## Reader reports
+
+Every published fix has a **Report it** link (Offensive / Incorrect / Dangerous, plus optional details).
+Anyone can report; the form is on its own page so fix pages stay cookie-free. Reports are limited to 10
+an hour per IP (stored only as a salted hash), and repeats from the same reader update their report.
+Admins see them grouped by fix at the top of **Review**, dangerous first, and can keep the fix, ask the
+author to update it, unpublish it or delete it. The last three message the author, with an optional note.
 
 ## API
 

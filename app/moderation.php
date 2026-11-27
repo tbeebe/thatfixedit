@@ -326,7 +326,7 @@ function mod_excerpts_json(array $items): string
 function mod_open_count(): int
 {
     try {
-        return (int)db()->query("SELECT COUNT(*) FROM moderation_flags WHERE status = 'open'")->fetchColumn();
+        return (int)db()->query("SELECT COUNT(*) FROM moderation_flags WHERE status = 'open'")->fetchColumn() + open_report_fix_count();
     } catch (PDOException) {
         return 0;
     }

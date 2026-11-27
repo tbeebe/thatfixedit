@@ -1,11 +1,76 @@
-<?php /** @var array $rows @var bool $history @var array $terms @var ?string $error @var array $builtin */ ?>
+<?php /** @var array $rows @var array $reports @var array $reportHistory @var bool $history @var array $terms @var ?string $error @var array $builtin */ ?>
 <h1>Review</h1>
-<p class="muted">Submissions caught by the hate-speech filter. <strong>Blocked</strong> ones were refused (only logged here). <strong>Held</strong> ones were saved as hidden drafts and need your decision. Profanity is never flagged.</p>
+<p class="muted"><strong>Reports</strong> are readers flagging published fixes. Below them are submissions caught by the hate-speech filter. <strong>Blocked</strong> ones were refused (only logged here). <strong>Held</strong> ones were saved as hidden drafts and need your decision. Profanity is never flagged.</p>
 <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
 
 <p class="tabs">
-  <?php if ($history): ?><a href="/admin/review">Open</a> · <strong>History</strong><?php else: ?><strong>Open (<?= count($rows) ?>)</strong> · <a href="/admin/review?view=history">History</a><?php endif; ?>
+  <?php if ($history): ?><a href="/admin/review">Open</a> · <strong>History</strong><?php else: ?><strong>Open (<?= count($rows) + count($reports) ?>)</strong> · <a href="/admin/review?view=history">History</a><?php endif; ?>
 </p>
+
+<?php if (!$history): ?>
+  <h2 class="review-section">Reader reports <span class="count"><?= count($reports) ?></span></h2>
+  <?php if (!$reports): ?>
+    <p class="empty">No open reports.</p>
+  <?php else: ?>
+    <ul class="review-list">
+    <?php foreach ($reports as $g): ?>
+      <li class="review-item review-report<?= isset($g['counts']['dangerous']) ? ' review-dangerous' : '' ?>">
+        <div class="review-head">
+          <?php foreach (REPORT_REASONS as $k => [$label]): ?><?php if (!empty($g['counts'][$k])): ?>
+            <span class="badge report-<?= e($k) ?>"><?= e($label) ?><?= $g['counts'][$k] > 1 ? ' ×' . $g['counts'][$k] : '' ?></span>
+          <?php endif; ?><?php endforeach; ?>
+          <a href="<?= e(fix_url(['id' => $g['fix_id'], 'slug' => $g['slug']])) ?>"><strong><?= e($g['title']) ?></strong></a>
+          <?php if ($g['fix_status'] !== 'published'): ?><span class="badge">Not live</span><?php endif; ?>
+        </div>
+        <p class="meta"><span>by <?= e($g['owner_name'] ?? 'former contributor') ?><?php if ($g['owner_username']): ?> (<?= e($g['owner_username']) ?>)<?php endif; ?></span>
+          <span><?= count($g['reports']) ?> report<?= count($g['reports']) === 1 ? '' : 's' ?>, latest <?= e(fmt_date($g['latest'])) ?></span></p>
+        <ul class="excerpts">
+          <?php foreach ($g['reports'] as $r): ?>
+            <li><span class="excerpt-where"><?= e(REPORT_REASONS[$r['reason']][0]) ?> · <?= $r['reporter_name'] ? e($r['reporter_name']) . ' (' . e($r['reporter_username']) . ')' : 'anonymous reader' ?> · <?= e(fmt_date($r['created_at'])) ?></span>
+              <?= $r['details'] ? nl2br(e($r['details'])) : '<span class="muted">No details given.</span>' ?></li>
+          <?php endforeach; ?>
+        </ul>
+        <form method="post" action="/admin/review" class="review-actions-form">
+          <?= csrf_field() ?><input type="hidden" name="fix_id" value="<?= (int)$g['fix_id'] ?>">
+          <label class="note-label">Note to the author <span class="muted">(optional; sent with Ask, Unpublish or Delete)</span>
+            <textarea name="note" rows="2" maxlength="2000" placeholder="e.g. Step 3 deletes the whole volume group, please add a warning."></textarea></label>
+          <div class="review-actions">
+            <button class="btn btn-small btn-ghost" name="action" value="report_keep" title="Close the reports and leave the fix as it is. The author isn't told.">Keep (dismiss reports)</button>
+            <button class="btn btn-small btn-ghost" name="action" value="report_ask" title="Message the author asking them to review it; it stays live">Ask author to update</button>
+            <button class="btn btn-small" name="action" value="report_unpublish" data-confirm="Unpublish this fix? The author is told why.">Unpublish</button>
+            <button class="linklike danger" name="action" value="report_delete" data-confirm="Delete this fix permanently? The author is told it was removed.">Delete fix</button>
+          </div>
+        </form>
+      </li>
+    <?php endforeach; ?>
+    </ul>
+  <?php endif; ?>
+  <h2 class="review-section">Hate-speech filter <span class="count"><?= count($rows) ?></span></h2>
+<?php else: ?>
+  <h2 class="review-section">Reader reports</h2>
+  <?php if (!$reportHistory): ?>
+    <p class="empty">No reports handled yet.</p>
+  <?php else: ?>
+    <div class="table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Fix</th><th>Reason</th><th>Details</th><th>Outcome</th></tr></thead>
+      <tbody>
+      <?php foreach ($reportHistory as $r): ?>
+        <tr>
+          <td><?php if ($r['fix_id'] && $r['slug']): ?><a href="<?= e(fix_url(['id' => $r['fix_id'], 'slug' => $r['slug']])) ?>"><?= e($r['fix_title']) ?></a><?php else: ?><?= e($r['fix_title']) ?> <span class="muted">(deleted)</span><?php endif; ?></td>
+          <td><span class="badge report-<?= e($r['reason']) ?>"><?= e(REPORT_REASONS[$r['reason']][0]) ?></span></td>
+          <td><?= $r['details'] ? e(truncate($r['details'], 120)) : '<span class="muted">—</span>' ?></td>
+          <td><?= e(['kept' => 'Kept', 'asked' => 'Asked author to update', 'unpublished' => 'Unpublished', 'deleted' => 'Deleted'][$r['action_taken']] ?? $r['status']) ?>
+            <?= $r['resolved_by_name'] ? 'by ' . e($r['resolved_by_name']) : '' ?>, <?= e(fmt_date($r['resolved_at'])) ?>
+            <?php if ($r['admin_note']): ?><br><small class="muted">Note: <?= e(truncate($r['admin_note'], 120)) ?></small><?php endif; ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    </div>
+  <?php endif; ?>
+  <h2 class="review-section">Hate-speech filter</h2>
+<?php endif; ?>
 
 <?php if (!$rows): ?>
   <p class="empty"><?= $history ? 'Nothing reviewed yet.' : 'Nothing to review.' ?></p>

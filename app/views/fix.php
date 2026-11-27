@@ -64,4 +64,7 @@
       </div>
     <?php endforeach; ?>
   </section>
+  <?php if ($fix['status'] === 'published' && !can_edit($fix)): ?>
+    <p class="report-link">Something wrong with this fix? <a href="/fix/<?= (int)$fix['id'] ?>/report" rel="nofollow">Report it</a></p>
+  <?php endif; ?>
 </article>

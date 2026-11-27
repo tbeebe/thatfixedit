@@ -31,6 +31,8 @@ $routes = [
     ['POST', '#^/fix/(\d+)/edit$#',           'do_edit'],
     ['POST', '#^/fix/(\d+)/delete$#',         'do_delete'],
     ['POST', '#^/fix/(\d+)/status$#',         'do_set_status'],
+    ['GET',  '#^/fix/(\d+)/report$#',         'page_report'],
+    ['POST', '#^/fix/(\d+)/report$#',         'do_report'],
     ['GET',  '#^/my$#',                       'page_my'],
     ['GET',  '#^/account$#',                  'page_account'],
     ['POST', '#^/account$#',                  'do_account'],
