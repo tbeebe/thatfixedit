@@ -290,5 +290,108 @@ function sensitive_scan(string $text): array
             $found[] = $label . ': ' . implode(', ', array_map(fn($s) => truncate($s, 40), $samples));
         }
     }
+
+    // Validated checks: a regex finds candidates, a callback rejects look-alikes
+    // (versions, ports, timestamps, IDs) and masks the sample shown in the warning.
+    $validated = [
+        // 13-19 digits, optionally grouped by a consistent space or dash, not part of a longer number/version
+        'credit card number' => ['/(?<![\d.\-])\d(?:[ \-]?\d){12,18}(?![\d\-]|\.\d)/', 'scan_card'],
+        // 123-45-6789 / 123 45 6789, or 9 digits right after "SSN"
+        'US Social Security number' => ['/(?<![\d.\-])\d{3}([ \-])\d{2}\1\d{4}(?![\d\-]|\.\d)|\b(?:SSN|social security(?: number| no\.?)?)\s*[:#]?\s*\d{9}\b/i', 'scan_ssn'],
+        // US/NANP: (555) 234-5678, 555-234-5678, 555.234.5678, +1 555 234 5678
+        // International: +44 20 7946 0958, +49-30-1234567
+        'phone number' => ['/(?<![\w.\-+])(?:\+?1[ .\-]?)?(?:\(\d{3}\)\s?|\d{3}[ .\-])\d{3}[ .\-]\d{4}(?![\w\-]|\.\d)|(?<![\w+])\+(?!1\b)\d{1,3}(?:[ .\-]?\(?\d{1,4}\)?){2,5}(?![\w\-]|\.\d)/', 'scan_phone'],
+    ];
+    foreach ($validated as $label => [$re, $check]) {
+        if (!preg_match_all($re, $text, $m)) {
+            continue;
+        }
+        $samples = [];
+        foreach ($m[0] as $cand) {
+            if (($shown = $check($cand)) !== null) {
+                $samples[$shown] = true;
+                if (count($samples) === 3) {
+                    break;
+                }
+            }
+        }
+        if ($samples) {
+            $found[] = $label . ': ' . implode(', ', array_keys($samples));
+        }
+    }
     return $found;
+}
+
+/** Keeps only the last 4 digits: "•••• 1111". */
+function scan_mask(string $digits): string
+{
+    return '•••• ' . substr($digits, -4);
+}
+
+/** Card number if it has a known issuer prefix and passes the Luhn check; masked. */
+function scan_card(string $s): ?string
+{
+    if (preg_match('/ /', $s) && preg_match('/-/', $s)) {
+        return null; // mixed separators: not how cards are written
+    }
+    // Grouped numbers must use real card grouping: 4-4-4-4(+), or 4-6-5 / 4-6-4 (Amex, Diners).
+    // Stops columns of numbers ("5242880 5242880" in df output) from looking like a card.
+    if (preg_match('/[ \-]/', $s) && !preg_match('/^\d{4}([ \-]\d{4}){2}[ \-]\d{1,7}$|^\d{4}[ \-]\d{6}[ \-]\d{4,5}$/', $s)) {
+        return null;
+    }
+    $d = preg_replace('/\D/', '', $s);
+    $len = strlen($d);
+    if ($len < 13 || $len > 19 || preg_match('/^(\d)\1+$/', $d)) {
+        return null;
+    }
+    $brand = preg_match('/^4/', $d)                                           // Visa
+        || preg_match('/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)/', $d) // Mastercard
+        || preg_match('/^3[47]/', $d)                                         // Amex
+        || preg_match('/^(6011|65|64[4-9]|622)/', $d)                         // Discover / UnionPay
+        || preg_match('/^(35(2[89]|[3-8]\d)|3(0[0-5]|[68]))/', $d);           // JCB / Diners
+    if (!$brand) {
+        return null;
+    }
+    $sum = 0;
+    for ($i = $len - 1, $alt = false; $i >= 0; $i--, $alt = !$alt) {
+        $n = (int)$d[$i];
+        if ($alt) {
+            $n *= 2;
+            if ($n > 9) {
+                $n -= 9;
+            }
+        }
+        $sum += $n;
+    }
+    return $sum % 10 === 0 ? scan_mask($d) : null;
+}
+
+/** SSN if the area/group/serial are in issued ranges; masked as ***-**-1234. */
+function scan_ssn(string $s): ?string
+{
+    if (!preg_match('/(\d{3})\D?(\d{2})\D?(\d{4})$/', $s, $p)) {
+        return null;
+    }
+    [, $area, $group, $serial] = $p;
+    if ($area === '000' || $area === '666' || $area[0] === '9' || $group === '00' || $serial === '0000') {
+        return null;
+    }
+    return '***-**-' . $serial;
+}
+
+/** Phone number if it has a plausible digit count (and a valid NANP shape for 10-digit US numbers). */
+function scan_phone(string $s): ?string
+{
+    $d = preg_replace('/\D/', '', $s);
+    if (str_starts_with(ltrim($s), '+') && !preg_match('/^\+1\b|^\+1[ .\-(]/', ltrim($s))) {
+        return strlen($d) >= 8 && strlen($d) <= 15 ? $s : null; // international (E.164 max 15)
+    }
+    if (strlen($d) === 11 && $d[0] === '1') {
+        $d = substr($d, 1);
+    }
+    // NANP: area and exchange start with 2-9
+    if (strlen($d) !== 10 || !preg_match('/^[2-9]\d\d[2-9]\d{6}$/', $d)) {
+        return null;
+    }
+    return $s;
 }

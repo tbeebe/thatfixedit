@@ -257,8 +257,11 @@ Each submission (title, summary and all messages) is scanned for things people o
 | Private key block | `-----BEGIN RSA PRIVATE KEY-----` |
 | AWS access key ID | `AKIA…` |
 | Internal hostname | `fileserver.corp`, `printer01.local`, `*.lan`, `*.internal`, `*.intra` |
+| Credit card number | `4111 1111 1111 1111`, `5555-5555-5555-4444`, `378282246310005` (needs a known card prefix and a valid Luhn checksum; shown masked as `•••• 1111`) |
+| US Social Security number | `123-45-6789`, `123 45 6789`, `SSN: 123456789` (unissued ranges such as `000-`, `666-`, `9xx-` are ignored; shown masked as `***-**-6789`) |
+| Phone number | `(415) 555-2671`, `415-867-5309`, `+1 415 867 5309`, `+44 20 7946 0958` |
 
-Matches are reported in `warnings` as `"<type>: <up to 3 samples>"`. The scan is a simple heuristic. It finds many false positives (for example a documentation IP like `10.0.0.1`) and it **won't** catch everything.
+Matches are reported in `warnings` as `"<type>: <up to 3 samples>"`. Card numbers and SSNs are masked in the warning so the response never repeats them in full. The scan is a simple heuristic. It finds many false positives (for example a documentation IP like `10.0.0.1`) and it **won't** catch everything.
 
 Recommended client behaviour:
 
