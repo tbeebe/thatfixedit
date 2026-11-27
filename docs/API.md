@@ -405,7 +405,7 @@ There is currently no rate limit on successful requests, but please be reasonabl
 
 `summary` and `messages[].content` are rendered as Markdown. Send Claude's replies exactly as produced. Supported:
 
-- Fenced code blocks with an optional language (` ```sh `), shown with a language label and a Copy button
+- Fenced code blocks with an optional language (` ```sh `), shown with a language label and a Copy button. See [code blocks and downloads](#code-blocks-and-downloads)
 - Inline `code`, **bold** (`**…**`), *italic* (`*…*`)
 - Headings (`#` … `######`), automatically demoted so they never compete with the page title
 - Ordered and unordered lists, including nested lists and code blocks inside list items
@@ -420,6 +420,26 @@ Not supported, by design:
 - Images aren't embedded.
 
 Single line breaks inside a paragraph are kept, so pasted command output keeps its shape. Still, wrap command output in code blocks for the best result.
+
+Submissions are text only: control characters (other than tabs and line breaks) are removed and invalid UTF-8 is repaired when a fix is saved.
+
+<a id="code-blocks-and-downloads"></a>
+### Code blocks and downloads
+
+**Always tag code blocks with their language.** A tagged script or config block gets a **Download** button that saves it as a plain-text file named like `fix-123-2.sh`. Untagged blocks, and `text`, `console` or `output` blocks, get Copy only.
+
+| Language tags | Downloaded as |
+|---|---|
+| `bash`, `sh`, `shell`, `zsh`, `azurecli` | `.sh` / `.zsh` |
+| `python`, `php`, `ruby`, `perl`, `go`, `rust`, `c`, `cpp`, `java`, `csharp`, `typescript`, `lua` | their usual extension |
+| `powershell`, `pwsh`, `azurepowershell` | `.ps1` |
+| `sql`, `yaml`, `json`, `toml`, `ini`, `xml`, `csv`, `conf`, `nginx`, `apache`, `systemd`, `dockerfile`, `makefile`, `terraform` | `.sql`, `.yaml`, … |
+| `bat`, `cmd`, `vbscript`, `javascript`, `reg` | `.bat.txt`, `.js.txt`, …: Windows runs these on double-click, so `.txt` is added |
+| `html`, `svg` | not downloadable |
+
+No Download button is offered for a block that contains control characters, hidden bidirectional or zero-width Unicode characters, a long base64/hex run (a possible embedded binary), or more than 100 KB. Such blocks are still shown on the page and can be copied.
+
+Blocks that do risky things get a **"Review before running"** note on the page: piping a download into a shell, decoding and running hidden code, deleting `/` or a home directory, formatting a disk, `chmod -R 777 /`, turning off SELinux or the firewall, weakening Windows security, fork bombs, and `DROP DATABASE`.
 
 ---
 

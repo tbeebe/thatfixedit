@@ -12,13 +12,14 @@
   Array.prototype.forEach.call(document.querySelectorAll('.prose .code'), function (box) {
     if (!navigator.clipboard) return;
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'copy-btn'; b.textContent = 'Copy';
+    var tools = box.querySelector('.code-tools');
+    b.type = 'button'; b.className = tools ? 'code-btn' : 'copy-btn'; b.textContent = 'Copy';
     b.addEventListener('click', function () {
       navigator.clipboard.writeText(box.querySelector('code').textContent).then(function () {
         b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
       });
     });
-    box.appendChild(b);
+    if (tools) { tools.insertBefore(b, tools.firstChild); } else { box.appendChild(b); }
   });
 })();
 (function () {

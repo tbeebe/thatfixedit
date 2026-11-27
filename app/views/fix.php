@@ -51,6 +51,7 @@
 
   <section class="the-fix" aria-labelledby="the-fix-h">
     <h2 id="the-fix-h"><span aria-hidden="true">✓</span> The fix</h2>
+    <?php code_tools_begin($fix); ?>
     <div class="prose"><?= md($fix['summary']) ?></div>
   </section>
 
@@ -63,6 +64,7 @@
         <div class="turn-body prose"><?= md($m['content']) ?></div>
       </div>
     <?php endforeach; ?>
+    <?php code_tools_end(); ?>
   </section>
   <?php if ($fix['status'] === 'published' && !can_edit($fix)): ?>
     <p class="report-link">Something wrong with this fix? <a href="/fix/<?= (int)$fix['id'] ?>/report" rel="nofollow">Report it</a></p>

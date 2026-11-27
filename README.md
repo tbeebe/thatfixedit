@@ -81,6 +81,7 @@ The response includes the new page's `url` and whether it was saved as a `draft`
 | `app/moderation.php` | Hate-speech filter (word lists) and the review list |
 | `app/messages.php` | Messages from admins to users |
 | `app/reports.php` | Reader reports |
+| `app/codeblocks.php` | Code block downloads (text-only, allowlisted types) and "review before running" notes |
 | `app/views/` | Templates |
 | `assets/` | CSS, JS, favicon |
 | `sql/schema.sql` | Database schema (fresh installs) |

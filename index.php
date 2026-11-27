@@ -32,6 +32,7 @@ $routes = [
     ['POST', '#^/fix/(\d+)/delete$#',         'do_delete'],
     ['POST', '#^/fix/(\d+)/status$#',         'do_set_status'],
     ['GET',  '#^/fix/(\d+)/report$#',         'page_report'],
+    ['GET',  '#^/fix/(\d+)/code/(\d+)(?:/[A-Za-z0-9._-]*)?$#', 'do_code_download'],
     ['POST', '#^/fix/(\d+)/report$#',         'do_report'],
     ['GET',  '#^/my$#',                       'page_my'],
     ['GET',  '#^/account$#',                  'page_account'],

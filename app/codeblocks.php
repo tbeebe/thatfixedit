@@ -1,0 +1,175 @@
+<?php
+/*
+ * Downloadable scripts and "review before running" warnings for code blocks on fix pages.
+ *
+ * A code block can be downloaded only if:
+ *   - it's tagged with an allowlisted language (```bash, ```python …), which fixes the extension;
+ *   - languages Windows runs on double-click (batch, VBScript, JavaScript, .reg) get ".txt" added;
+ *   - it's valid UTF-8 text under 100 KB, with no control characters (every binary format has them),
+ *     no hidden bidirectional/zero-width characters ("Trojan Source" tricks), and no long
+ *     base64/hex runs that could smuggle a binary payload to be decoded and run.
+ * Downloads are served by the site as text/plain attachments with a server-chosen filename,
+ * straight from the stored text: nothing a user uploads is ever passed through as a file.
+ *
+ * Blocks are numbered by rendering the fix through md() in page order (summary, then each
+ * message), so the numbers always match what the page shows, nested blocks included.
+ */
+
+const CODE_DL_MAX_BYTES = 100_000;
+
+/** language tag => [extension, runs on double-click in Windows (so ".txt" is appended)] */
+const CODE_DL_LANGS = [
+    'bash' => ['sh', false], 'sh' => ['sh', false], 'shell' => ['sh', false], 'ksh' => ['sh', false], 'zsh' => ['zsh', false],
+    'python' => ['py', false], 'py' => ['py', false], 'python3' => ['py', false],
+    'php' => ['php', false], 'ruby' => ['rb', false], 'rb' => ['rb', false], 'perl' => ['pl', false], 'pl' => ['pl', false],
+    'powershell' => ['ps1', false], 'ps1' => ['ps1', false], 'pwsh' => ['ps1', false], 'ps' => ['ps1', false],
+    'sql' => ['sql', false], 'mysql' => ['sql', false], 'postgresql' => ['sql', false], 'psql' => ['sql', false], 'tsql' => ['sql', false],
+    'yaml' => ['yaml', false], 'yml' => ['yaml', false], 'json' => ['json', false], 'toml' => ['toml', false],
+    'ini' => ['ini', false], 'conf' => ['conf', false], 'cfg' => ['conf', false], 'nginx' => ['conf', false],
+    'apache' => ['conf', false], 'apacheconf' => ['conf', false], 'systemd' => ['service', false],
+    'dockerfile' => ['Dockerfile', false], 'makefile' => ['mk', false], 'make' => ['mk', false],
+    'go' => ['go', false], 'rust' => ['rs', false], 'rs' => ['rs', false], 'c' => ['c', false], 'cpp' => ['cpp', false],
+    'c++' => ['cpp', false], 'java' => ['java', false], 'csharp' => ['cs', false], 'cs' => ['cs', false], 'c#' => ['cs', false],
+    'typescript' => ['ts', false], 'ts' => ['ts', false], 'lua' => ['lua', false], 'awk' => ['awk', false], 'sed' => ['sed', false],
+    'azurecli' => ['sh', false], 'azurecli-interactive' => ['sh', false],
+    'azurepowershell' => ['ps1', false], 'azurepowershell-interactive' => ['ps1', false],
+    'terraform' => ['tf', false], 'hcl' => ['tf', false], 'xml' => ['xml', false], 'csv' => ['csv', false],
+    // Windows Script Host / cmd.exe / regedit run these on double-click: download as .txt
+    'bat' => ['bat', true], 'batch' => ['bat', true], 'cmd' => ['cmd', true], 'dos' => ['bat', true],
+    'vbs' => ['vbs', true], 'vbscript' => ['vbs', true], 'vb' => ['vbs', true],
+    'javascript' => ['js', true], 'js' => ['js', true], 'node' => ['js', true], 'jsx' => ['jsx', true], 'mjs' => ['mjs', true],
+    'reg' => ['reg', true], 'registry' => ['reg', true],
+    // Not offered at all: html/svg (can run script when opened locally), console/output/text (not scripts).
+];
+
+/** Patterns that earn a "Review before running" note. Download is still allowed. */
+const CODE_DANGER_PATTERNS = [
+    'pipes a download straight into a shell' => '/\b(curl|wget|fetch)\b[^\n|]*\|\s*(sudo\s+(-\S+\s+)*)?(ba|z|k|da)?sh\b/i',
+    'runs a downloaded script (PowerShell)'  => '/\b(iex|invoke-expression)\b[^\n]*\b(downloadstring|iwr|irm|invoke-webrequest|invoke-restmethod)\b|\b(iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n]*\|\s*(iex|invoke-expression)\b/i',
+    'decodes and runs hidden code'           => '/base64\s+(-d|--decode|-D)\b[^\n]*\|\s*(sudo\s+)?(ba|z)?sh\b|\beval\s*\(\s*base64_decode\s*\(|-EncodedCommand\b|\bexec\s*\(\s*base64\b/i',
+    'recursively deletes / or your home directory' => '/\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+|--recursive\s+)+(-\S+\s+)*(--no-preserve-root\s+)?["\']?(\/|\/\*|~\/?|\$HOME\/?|\/\s*\*)["\']?(\s|;|$)/',
+    'formats or overwrites a disk'           => '/\bmkfs(\.\w+)?\s|\bwipefs\b|\bdd\b[^\n]*\bof=\/dev\/(sd|hd|vd|xvd|nvme|mmcblk|disk)|>\s*\/dev\/(sd[a-z]|nvme\d|hd[a-z]|vd[a-z])\b|\b(Format-Volume|Clear-Disk)\b|\bformat\s+[a-z]:/i',
+    'makes everything world-writable'        => '/\bchmod\s+(-[a-zA-Z]*R[a-zA-Z]*\s+)?0?777\s+(-R\s+)?\/(\s|$)|\bchmod\s+-R\s+0?777\s+\/(\s|$)/',
+    'turns off SELinux'                      => '/\bsetenforce\s+0\b|^\s*SELINUX\s*=\s*disabled/mi',
+    'turns off the firewall'                 => '/\bsystemctl\s+(stop|disable|mask)\s+(--now\s+)?(firewalld|ufw|iptables|nftables)\b|\bufw\s+disable\b|\biptables\s+-F\b|\bnft\s+flush\s+ruleset\b|Set-NetFirewallProfile[^\n]*-Enabled\s+False|netsh\s+advfirewall\s+set\s+\w+\s+state\s+off/i',
+    'weakens Windows security'               => '/Set-ExecutionPolicy\s+(-ExecutionPolicy\s+)?(Unrestricted|Bypass)|Set-MpPreference[^\n]*-Disable\w+\s+\$?(true|1)\b|Add-MpPreference\s+-ExclusionPath/i',
+    'is a fork bomb'                         => '/:\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/',
+    'deletes a whole database'               => '/\bDROP\s+(DATABASE|SCHEMA)\b/i',
+];
+
+/**
+ * Can this block be downloaded? Returns ['ok' => true, 'ext' => 'sh'] or
+ * ['ok' => false, 'reason' => '…' | null] (null = just not a script language: no note shown).
+ */
+function code_download_check(string $lang, string $code): array
+{
+    $info = CODE_DL_LANGS[strtolower($lang)] ?? null;
+    if ($info === null || trim($code) === '') {
+        return ['ok' => false, 'reason' => null];
+    }
+    if (strlen($code) > CODE_DL_MAX_BYTES) {
+        return ['ok' => false, 'reason' => 'too large to download (over 100 KB)'];
+    }
+    if (!preg_match('//u', $code) || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $code)) {
+        return ['ok' => false, 'reason' => 'contains binary or control characters'];
+    }
+    if (preg_match('/[\x{202A}-\x{202E}\x{2066}-\x{2069}\x{200B}-\x{200F}\x{2060}\x{FEFF}]/u', $code)) {
+        return ['ok' => false, 'reason' => 'contains hidden Unicode characters that can make code look different from what runs'];
+    }
+    if (code_has_payload($code)) {
+        return ['ok' => false, 'reason' => 'contains a large block of encoded (base64/hex) data'];
+    }
+    return ['ok' => true, 'ext' => $info[1] ? $info[0] . '.txt' : $info[0]];
+}
+
+/** A long base64 or hex run (one line, or a wrapped base64 block) that could be a smuggled binary. */
+function code_has_payload(string $code): bool
+{
+    if (preg_match('/[A-Za-z0-9+\/]{1024,}={0,2}/', $code)            // base64, one line
+        || preg_match('/(?:[0-9a-fA-F]{2}){512,}/', $code)            // plain hex
+        || preg_match('/(?:\\\\x[0-9a-fA-F]{2}){128,}/', $code)       // \x41\x42 escapes
+        || preg_match('/(?:0x[0-9a-fA-F]{2}\s*,\s*){128,}/', $code)) { // 0x41, 0x42, … byte arrays
+        return true;
+    }
+    // base64 wrapped at 60-76 columns (heredocs, PEM-like blobs): 14+ such lines in a row is ~1 KB.
+    // Real certificates and keys are text too, but nobody needs to download one from here.
+    $run = 0;
+    foreach (explode("\n", $code) as $line) {
+        $run = preg_match('/^\s*[A-Za-z0-9+\/]{60,}={0,2}\s*$/', $line) ? $run + 1 : 0;
+        if ($run >= 14) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Labels of risky things the code does (empty if none). */
+function code_danger_scan(string $code): array
+{
+    $found = [];
+    foreach (CODE_DANGER_PATTERNS as $label => $re) {
+        if (preg_match($re, $code)) {
+            $found[] = $label;
+        }
+    }
+    return $found;
+}
+
+/** "fix-123-2.sh": built only from numbers and the allowlisted extension. */
+function code_filename(int $fixId, int $n, string $ext): string
+{
+    return $ext === 'Dockerfile' ? "fix-$fixId-$n.Dockerfile" : "fix-$fixId-$n.$ext";
+}
+
+/* ---------- hooking into md() ---------- */
+
+/**
+ * Renders the fix's summary and messages through md() exactly as the page does, and
+ * returns every code block in order: [['lang' => 'bash', 'code' => '…'], …] (1-based keys).
+ */
+function fix_code_blocks(array $fix, array $messages): array
+{
+    $blocks = [];
+    $GLOBALS['md_code_hook'] = function (string $lang, string $code) use (&$blocks): string {
+        $blocks[count($blocks) + 1] = ['lang' => $lang, 'code' => $code];
+        return '';
+    };
+    try {
+        md($fix['summary']);
+        foreach ($messages as $m) {
+            md($m['content']);
+        }
+    } finally {
+        $GLOBALS['md_code_hook'] = null;
+    }
+    return $blocks;
+}
+
+/** Called by the fix page before rendering: adds Download buttons and warnings to code blocks. */
+function code_tools_begin(array $fix): void
+{
+    $n = 0;
+    $fixId = (int)$fix['id'];
+    $GLOBALS['md_code_hook'] = function (string $lang, string $code) use (&$n, $fixId): array {
+        $n++;
+        $tools = '';
+        $before = '';
+        $chk = code_download_check($lang, $code);
+        if ($chk['ok']) {
+            $file = code_filename($fixId, $n, $chk['ext']);
+            $tools = '<a class="code-btn dl-btn" href="/fix/' . $fixId . '/code/' . $n . '/' . e($file) . '" download="' . e($file)
+                . '" rel="nofollow" title="Download as ' . e($file) . ' (plain text)">Download</a>';
+        } elseif ($chk['reason'] !== null) {
+            $before .= '<p class="code-note">Download unavailable: this block ' . e($chk['reason']) . '.</p>';
+        }
+        if ($danger = code_danger_scan($code)) {
+            $before = '<p class="code-warn" role="note"><strong>Review before running:</strong> this ' . e(implode('; it ', $danger)) . '.</p>' . $before;
+        }
+        return ['before' => $before, 'tools' => $tools];
+    };
+}
+
+function code_tools_end(): void
+{
+    $GLOBALS['md_code_hook'] = null;
+}

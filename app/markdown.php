@@ -33,7 +33,12 @@ function md(string $src, int $headingShift = 2): string
             }
             $i++; // closing fence
             $label = $lang !== '' ? '<span class="code-lang">' . e($lang) . '</span>' : '';
-            $out[] = '<div class="code">' . $label . '<pre><code>' . e(implode("\n", $code)) . '</code></pre></div>';
+            // Optional hook (app/codeblocks.php): numbers blocks, adds a Download button / warnings
+            $hook = $GLOBALS['md_code_hook'] ?? null;
+            $extra = $hook ? $hook($lang, implode("\n", $code)) : null;
+            $tools = is_array($extra) && $extra['tools'] !== '' ? '<div class="code-tools">' . $extra['tools'] . '</div>' : '';
+            $out[] = (is_array($extra) ? $extra['before'] : '')
+                . '<div class="code">' . $label . $tools . '<pre><code>' . e(implode("\n", $code)) . '</code></pre></div>';
             continue;
         }
 

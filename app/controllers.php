@@ -299,7 +299,35 @@ function read_fix_form(): array
             'content' => $content,
         ];
     }
+    $data = clean_fix_data($data);
     return [$data, validate_fix_data($data)];
+}
+
+/**
+ * Text-only guarantee, applied to every submission (web and API) before it's validated or stored:
+ * invalid UTF-8 is repaired and control characters are removed (tabs and line breaks are kept),
+ * so nothing binary can be stored, displayed or offered as a download.
+ */
+function clean_fix_text(string $s): string
+{
+    if (!preg_match('//u', $s)) {
+        $s = (string)iconv('UTF-8', 'UTF-8//IGNORE', $s);
+    }
+    return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', str_replace("\r", '', $s)) ?? '';
+}
+
+function clean_fix_data(array $data): array
+{
+    foreach (['title', 'summary', 'tags', 'ai_used'] as $k) {
+        if (isset($data[$k]) && is_string($data[$k])) {
+            $data[$k] = clean_fix_text($data[$k]);
+        }
+    }
+    foreach ($data['messages'] as $i => $m) {
+        $data['messages'][$i]['content'] = trim(clean_fix_text($m['content']));
+    }
+    $data['messages'] = array_values(array_filter($data['messages'], fn($m) => $m['content'] !== ''));
+    return $data;
 }
 
 /** Shared validation for the web editor and the API. */
@@ -844,4 +872,31 @@ function do_report(string $id): never
     }
     flash('Thanks for the report. An admin will take a look.');
     redirect(fix_url($fix));
+}
+
+/* ======================= code block downloads ======================= */
+
+/** GET /fix/{id}/code/{n}[/filename]: one code block as a plain-text attachment. */
+function do_code_download(string $id, string $n): never
+{
+    $fix = find_fix((int)$id);
+    if (!$fix || ($fix['status'] !== 'published' && !can_edit($fix))) {
+        abort(404);
+    }
+    $blocks = fix_code_blocks($fix, fix_messages((int)$fix['id']));
+    $block = $blocks[(int)$n] ?? null;
+    $chk = $block ? code_download_check($block['lang'], $block['code']) : ['ok' => false];
+    if (!$chk['ok']) {
+        abort(404);
+    }
+    $body = rtrim($block['code'], "\n") . "\n";
+    $file = code_filename((int)$fix['id'], (int)$n, $chk['ext']);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $file . '"');
+    header('Content-Length: ' . strlen($body));
+    header("Content-Security-Policy: default-src 'none'; sandbox");
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Cache-Control: ' . ($fix['status'] === 'published' ? 'public, max-age=300' : 'private, no-store'));
+    echo $body;
+    exit;
 }

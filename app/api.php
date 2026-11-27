@@ -156,6 +156,7 @@ function api_create_fix(): never
         $data['messages'][] = ['role' => in_array($role, ['assistant', 'claude'], true) ? 'assistant' : 'user', 'content' => $content];
     }
 
+    $data = clean_fix_data($data);
     if ($errors = validate_fix_data($data)) {
         api_error(422, 'Validation failed.', ['errors' => $errors]);
     }
