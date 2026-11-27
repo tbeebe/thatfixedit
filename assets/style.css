@@ -209,3 +209,4 @@ th { background: var(--code-bg); }
 .status-cell { white-space: nowrap; }
 .status-cell .badge { margin-right: 8px; }
 .drafts-note { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px 12px; }
+.ack-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 6px 0 4px; }

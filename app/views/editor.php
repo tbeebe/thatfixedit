@@ -18,7 +18,10 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <strong>This looks like it may contain private information:</strong>
     <ul><?php foreach ($warnings as $w): ?><li><?= e($w) ?></li><?php endforeach; ?></ul>
     <p>Edit those out below (e.g. replace with <code>myhost</code>, <code>10.0.0.x</code>, <code>********</code>), or confirm they're safe to publish.</p>
-    <label class="check"><input type="checkbox" name="ack_sensitive" value="1"> I've reviewed these and it's OK to publish</label>
+    <div class="ack-row">
+      <label class="check"><input type="checkbox" name="ack_sensitive" value="1" id="ack-sensitive"> I've reviewed these and it's OK to publish</label>
+      <button type="submit" class="btn btn-small" id="ack-publish" hidden>Publish now</button>
+    </div>
   </div>
   <?php endif; ?>
 

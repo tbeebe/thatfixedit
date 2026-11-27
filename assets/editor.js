@@ -49,3 +49,18 @@
   form.addEventListener('submit', function () { dirty = false; });
   window.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
 })();
+
+// "I've reviewed these" -> show a Publish button right beside it
+(function () {
+  'use strict';
+  var ack = document.getElementById('ack-sensitive');
+  var btn = document.getElementById('ack-publish');
+  if (!ack || !btn) return;
+  function sync() { btn.hidden = !ack.checked; }
+  ack.addEventListener('change', sync);
+  sync();
+  btn.addEventListener('click', function () {
+    var pub = document.querySelector('input[name="status"][value="published"]');
+    if (pub) pub.checked = true;   // make sure this saves as live, whatever the radio below says
+  });
+})();
