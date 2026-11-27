@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.kind, f.script_lang, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
 
 function fix_url(array $f): string
 {
@@ -86,10 +86,18 @@ function ft_all_terms_query(string $q): string
  * Returns [rows, total, totalMatchingAllWords]. Results containing every search word come first,
  * then the rest by relevance (title matches weighted x3).
  */
-function search_fixes(string $q, int $limit, int $offset): array
+/** Search filters (?show=): extra condition on fixes f. Fixed strings only, never user input. */
+const SEARCH_FILTERS = [
+    'chats'   => ['AI conversations', "f.kind = 'chat'"],
+    'scripts' => ['Scripts', "f.kind = 'script'"],
+    'human'   => ['Human-written', "f.ai_used = 'Human-written'"],
+];
+
+function search_fixes(string $q, int $limit, int $offset, string $show = ''): array
 {
     $pdo = db();
-    $st = $pdo->prepare("SELECT COUNT(*) FROM fixes WHERE status = 'published' AND MATCH(title, summary, body_text) AGAINST (? IN NATURAL LANGUAGE MODE)");
+    $filter = isset(SEARCH_FILTERS[$show]) ? ' AND ' . SEARCH_FILTERS[$show][1] : '';
+    $st = $pdo->prepare("SELECT COUNT(*) FROM fixes f WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)$filter");
     $st->execute([$q]);
     $total = (int)$st->fetchColumn();
 
@@ -99,7 +107,7 @@ function search_fixes(string $q, int $limit, int $offset): array
         $allExpr = '0';
         $params = [];
         if ($all !== '') {
-            $st = $pdo->prepare("SELECT COUNT(*) FROM fixes WHERE status = 'published' AND MATCH(title, summary, body_text) AGAINST (? IN BOOLEAN MODE)");
+            $st = $pdo->prepare("SELECT COUNT(*) FROM fixes f WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN BOOLEAN MODE)$filter");
             $st->execute([$all]);
             $allTotal = min($total, (int)$st->fetchColumn());
             if ($allTotal > 0) {
@@ -111,7 +119,7 @@ function search_fixes(string $q, int $limit, int $offset): array
                 (MATCH(f.title) AGAINST (? IN NATURAL LANGUAGE MODE) * 3
                  + MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)) AS score
             FROM fixes f LEFT JOIN users u ON u.id = f.user_id
-            WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)
+            WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)$filter
             ORDER BY has_all DESC, score DESC, f.published_at DESC LIMIT ? OFFSET ?");
         $st->execute([...$params, $q, $q, $q, $limit, $offset]);
         return [attach_tags($st->fetchAll()), $total, $allTotal];
@@ -129,7 +137,7 @@ function search_fixes(string $q, int $limit, int $offset): array
         $where[] = '(f.title LIKE ? OR f.summary LIKE ? OR f.body_text LIKE ?)';
         array_push($params, $like, $like, $like);
     }
-    $cond = "f.status = 'published' AND " . implode(' AND ', $where);
+    $cond = "f.status = 'published' AND " . implode(' AND ', $where) . $filter;
     $st = $pdo->prepare("SELECT COUNT(*) FROM fixes f WHERE $cond");
     $st->execute($params);
     $total = (int)$st->fetchColumn();
@@ -188,7 +196,9 @@ function parse_tags(string $raw): array
 }
 
 /**
- * Create or update a fix. $data: title, summary, tags (raw string), status, messages [[role, content], ...]
+ * Create or update a fix. $data: title, summary, tags (raw string), status, ai_used, messages [[role, content], ...],
+ * kind ('chat' | 'script'), and for scripts: script ['code', 'lang', 'name']. Optional source_ref + source_hash
+ * (importers: the file's id and the sha1 of the file as imported; site edits never change them).
  * Returns the fix id.
  */
 function save_fix(?int $id, int $userId, array $data): int
@@ -196,19 +206,25 @@ function save_fix(?int $id, int $userId, array $data): int
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        $bodyText = implode("\n\n", array_column($data['messages'], 'content'));
+        $isScript = ($data['kind'] ?? 'chat') === 'script';
+        $script = $isScript ? $data['script'] : ['code' => null, 'lang' => null, 'name' => null];
+        $bodyText = implode("\n\n", array_filter([$script['code'], ...array_column($data['messages'], 'content')], fn($t) => $t !== null && $t !== ''));
         $slug = slugify($data['title']);
         $publish = $data['status'] === 'published';
+        $cols = [$slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $isScript ? 'script' : 'chat',
+            $script['lang'], $script['name'], $script['code'], $bodyText, $data['status']];
 
         if ($id === null) {
-            $st = $pdo->prepare('INSERT INTO fixes (user_id, slug, title, summary, ai_used, body_text, status, published_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
-            $st->execute([$userId, $slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $bodyText, $data['status']]);
+            $st = $pdo->prepare('INSERT INTO fixes (slug, title, summary, ai_used,  kind, script_lang, script_name, script_code,
+                body_text, status, user_id, source_ref, source_hash, published_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
+            $st->execute([...$cols, $userId, $data['source_ref'] ?? null, $data['source_hash'] ?? null]);
             $id = (int)$pdo->lastInsertId();
         } else {
-            $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, ai_used = ?, body_text = ?, status = ?,
+            $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, ai_used = ?, kind = ?, script_lang = ?, script_name = ?,
+                script_code = ?, body_text = ?, status = ?,
                 published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?');
-            $st->execute([$slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $bodyText, $data['status'], $id]);
+            $st->execute([...$cols, $id]);
             $pdo->prepare('DELETE FROM messages WHERE fix_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM fix_tags WHERE fix_id = ?')->execute([$id]);
         }
@@ -316,8 +332,11 @@ function count_user_drafts(int $userId): int
 
 /* ---------- AI used ---------- */
 
+/** "AI used" value for things people wrote themselves (scripts imported from a folder, etc.). */
+const HUMAN_WRITTEN = 'Human-written';
+
 /** Suggestions for the editor; anything else (e.g. "Claude Opus 4.5") is accepted as typed. */
-const AI_SUGGESTIONS = ['Claude', 'ChatGPT', 'Gemini', 'Microsoft Copilot', 'GitHub Copilot', 'Grok', 'Perplexity', 'Meta AI', 'Mistral', 'DeepSeek', 'Llama', 'Qwen'];
+const AI_SUGGESTIONS = [HUMAN_WRITTEN, 'Claude', 'ChatGPT', 'Gemini', 'Microsoft Copilot', 'GitHub Copilot', 'Grok', 'Perplexity', 'Meta AI', 'Mistral', 'DeepSeek', 'Llama', 'Qwen'];
 
 /** Trim/collapse; canonical casing for well-known names ("chatgpt" -> "ChatGPT"); null when empty. */
 function normalize_ai_used(?string $s): ?string
@@ -326,12 +345,20 @@ function normalize_ai_used(?string $s): ?string
     if ($s === '') {
         return null;
     }
+    if (preg_match('/^(human|humans|human[- ]?written|human[- ]?made|none|no ai|no|n\/a|by hand|hand[- ]?written|person|people)$/i', $s)) {
+        return HUMAN_WRITTEN;
+    }
     foreach (AI_SUGGESTIONS as $known) {
         if (strcasecmp($s, $known) === 0) {
             return $known;
         }
     }
     return $s;
+}
+
+function is_human_written(?string $aiUsed): bool
+{
+    return $aiUsed === HUMAN_WRITTEN;
 }
 
 /** Label for the AI's replies on a fix page. */

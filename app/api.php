@@ -117,6 +117,13 @@ function api_messages(): never
  *   "messages": [ {"role": "user"|"assistant", "content": "..."}, ... ]
  * }
  *
+ * Script entries (a standalone script with a description; no conversation needed):
+ *   "kind": "script", "script": {"code": "...", "filename": "rotate_logs.sh", "language": "bash"},
+ *   "ai_used": "Human-written", "source_ref": "ops-scripts:backup/rotate_logs.sh"
+ * With source_ref, sending the same file again doesn't duplicate it: unchanged -> 200 "unchanged";
+ * changed -> 200 "updated" (only the script is replaced; the title, description and tags as
+ * edited on the site are kept).
+ *
  * Final status is decided by the user's account setting:
  *   - account = draft:     always draft (the site-side review step can't be skipped by a client)
  *   - account = published: published, unless the request says "draft", or the private-info
@@ -142,8 +149,17 @@ function api_create_fix(): never
         'tags'    => is_array($tags) ? implode(',', array_map('strval', $tags)) : (string)$tags,
         'ai_used' => normalize_ai_used(is_scalar($in['ai_used'] ?? null) ? (string)$in['ai_used'] : null),
         'status'  => 'draft', // decided below
+        'kind'    => (($in['kind'] ?? '') === 'script' || is_array($in['script'] ?? null)) ? 'script' : 'chat',
+        'script'  => script_input(is_array($in['script'] ?? null) ? $in['script'] : []),
         'messages' => [],
     ];
+    $sourceRef = is_scalar($in['source_ref'] ?? null) ? trim(clean_fix_text((string)$in['source_ref'])) : '';
+    if ($sourceRef !== '' && $data['kind'] !== 'script') {
+        api_error(422, 'Validation failed.', ['errors' => ['"source_ref" is only supported for script entries ("kind": "script").']]);
+    }
+    if (strlen($sourceRef) > 255) {
+        api_error(422, 'Validation failed.', ['errors' => ['"source_ref" is too long (255 characters max).']]);
+    }
     foreach ((array)($in['messages'] ?? []) as $m) {
         if (!is_array($m)) {
             continue;
@@ -157,6 +173,15 @@ function api_create_fix(): never
     }
 
     $data = clean_fix_data($data);
+    if ($sourceRef !== '') {
+        $data['source_ref'] = $sourceRef;
+        $data['source_hash'] = sha1($data['script']['code']);
+        $st = db()->prepare('SELECT id FROM fixes WHERE user_id = ? AND source_ref = ?');
+        $st->execute([(int)$u['id'], $sourceRef]);
+        if ($existingId = (int)$st->fetchColumn()) {
+            api_update_imported_script($u, find_fix($existingId), $data, $in);
+        }
+    }
     if ($errors = validate_fix_data($data)) {
         api_error(422, 'Validation failed.', ['errors' => $errors]);
     }
@@ -206,14 +231,69 @@ function api_create_fix(): never
     $fixUrl = url(fix_url($fix));
     header('Location: ' . $fixUrl);
     json_out([
+        'action' => 'created',
         'id' => $id,
         'url' => $fixUrl,
         'edit_url' => url('/fix/' . $id . '/edit'),
         'status' => $fix['status'],
+        'kind' => $fix['kind'],
         'ai_used' => $fix['ai_used'],
         'message' => $fix['status'] === 'published' ? "Published: $fixUrl" : "Saved as draft: $fixUrl. $reason",
         'draft_reason' => $reason,
         'held_for_review' => $held,
         'warnings' => $warnings,
     ], 201);
+}
+
+/**
+ * Re-import of a script entry (same source_ref). Unchanged file: nothing to do. Changed file: the
+ * script is replaced and everything else (title, description, tags, AI used, status) stays as it
+ * is on the site, except that a published entry goes back to draft if the new script is flagged.
+ */
+function api_update_imported_script(array $u, array $fix, array $new, array $in): never
+{
+    $fixUrl = url(fix_url($fix));
+    $base = ['id' => (int)$fix['id'], 'url' => $fixUrl, 'edit_url' => url('/fix/' . $fix['id'] . '/edit'), 'kind' => $fix['kind']];
+    if ($fix['source_hash'] === $new['source_hash']) {
+        json_out(['action' => 'unchanged', 'status' => $fix['status'], 'message' => "Already imported and unchanged: $fixUrl"] + $base);
+    }
+    $data = fix_form_data($fix);
+    $data['kind'] = 'script';
+    $data['script'] = $new['script'];
+    if ($errors = validate_fix_data($data)) {
+        api_error(422, 'Validation failed.', ['errors' => $errors]);
+    }
+    $mod = mod_check($data, (int)$u['id'], $fix, 'api');
+    if ($mod['action'] === 'block') {
+        api_error(422, 'Blocked: the updated script contains a slur or hate speech, which is not allowed. Profanity is fine; slurs are not.', [
+            'code' => 'blocked_content',
+            'errors' => array_map(fn($d) => 'Not allowed: ' . $d, mod_describe($mod['items'])),
+        ]);
+    }
+    $warnings = fix_sensitive_scan($data);
+    $reason = null;
+    $wanted = $data['status'];
+    if ($mod['action'] === 'hold') {
+        $data['status'] = 'draft';
+        $reason = 'Held for review by an admin: the updated script contains a word that is often used as a slur ('
+            . implode('; ', mod_describe($mod['items'])) . ').';
+    } elseif ($data['status'] === 'published' && $warnings && empty($in['ack_sensitive'])) {
+        $data['status'] = 'draft';
+        $reason = 'Moved back to draft because the updated script may contain private information (see warnings). Fix it on the site, or resend with "ack_sensitive": true.';
+    }
+    save_fix((int)$fix['id'], (int)$u['id'], $data);
+    db()->prepare('UPDATE fixes SET source_hash = ? WHERE id = ?')->execute([$new['source_hash'], (int)$fix['id']]);
+    if ($mod['action'] === 'hold') {
+        mod_hold((int)$fix['id'], (int)$u['id'], $data, $mod['items'], 'api', $wanted);
+    } else {
+        mod_release_if_clean((int)$fix['id'], $fix);
+    }
+    json_out([
+        'action' => 'updated',
+        'status' => $data['status'],
+        'message' => 'Updated the script' . ($data['status'] === 'published' ? ": $fixUrl" : " (draft): $fixUrl" . ($reason ? ". $reason" : '')),
+        'draft_reason' => $reason,
+        'held_for_review' => $mod['action'] === 'hold',
+        'warnings' => $warnings,
+    ] + $base);
 }

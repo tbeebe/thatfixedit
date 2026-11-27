@@ -10,8 +10,15 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
   <div class="alert"><strong>Please fix the following:</strong><ul><?php foreach ($errors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div>
 <?php endif; ?>
 
+<?php $isScript = $form['kind'] === 'script'; ?>
 <form method="post" action="<?= e($action) ?>" class="form editor" id="fix-form">
   <?= csrf_field() ?>
+
+  <fieldset class="kind-pick">
+    <legend>What are you sharing?</legend>
+    <label class="check"><input type="radio" name="kind" value="chat" <?= $isScript ? '' : 'checked' ?>> An AI conversation that fixed something</label>
+    <label class="check"><input type="radio" name="kind" value="script" <?= $isScript ? 'checked' : '' ?>> A script (yours or AI-made) with a description</label>
+  </fieldset>
 
   <?php if ($warnings): ?>
   <div class="alert alert-warn">
@@ -30,7 +37,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
            placeholder="How do I change the driver used by an AIX 7.2 print queue?">
   </label>
 
-  <label>The fix <small>— a short summary of what actually worked (Markdown supported)</small>
+  <label><span data-kind="chat">The fix <small>— a short summary of what actually worked (Markdown supported)</small></span><span data-kind="script">Description <small>— what the script does, when to use it, how to run it (Markdown supported)</small></span>
     <textarea name="summary" rows="7" required placeholder="Use chvirprt to change the attachment type, then restart the queue:&#10;&#10;```&#10;chvirprt -q myqueue -d myqueue_dev -a ...&#10;```"><?= e($form['summary']) ?></textarea>
   </label>
 
@@ -38,14 +45,28 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <label>Tags <small>— comma separated, up to 10</small>
       <input name="tags" value="<?= e($form['tags']) ?>" placeholder="AIX, printing, AIX 7.2">
     </label>
-    <label>AI used <small>— pick or type, e.g. “Claude Opus 4.5”</small>
+    <label>AI used <small>— pick or type, e.g. “Claude Opus 4.5”, or “Human-written”</small>
       <input name="ai_used" value="<?= e($form['ai_used'] ?? '') ?>" maxlength="60" list="ai-suggestions" placeholder="Claude" autocomplete="off">
       <datalist id="ai-suggestions"><?php foreach (AI_SUGGESTIONS as $ai): ?><option value="<?= e($ai) ?>"><?php endforeach; ?></datalist>
     </label>
   </div>
 
+  <fieldset class="script-edit" data-kind="script">
+    <legend>Script</legend>
+    <div class="form-row">
+      <label>Filename <small>— optional; used for the download and to detect the language</small>
+        <input name="script_name" value="<?= e($form['script']['name']) ?>" maxlength="150" placeholder="rotate_logs.sh" autocomplete="off">
+      </label>
+      <label>Language <small>— blank = detect from filename or #! line</small>
+        <input name="script_lang" value="<?= e($form['script']['lang']) ?>" maxlength="30" list="script-langs" placeholder="bash" autocomplete="off">
+        <datalist id="script-langs"><?php foreach (array_unique(SCRIPT_EXT_LANGS + ['d' => 'dockerfile', 'm' => 'makefile']) as $l): ?><option value="<?= e($l) ?>"><?php endforeach; ?></datalist>
+      </label>
+    </div>
+    <textarea name="script_code" rows="14" class="mono" spellcheck="false" placeholder="#!/bin/bash&#10;..."><?= e($form['script']['code']) ?></textarea>
+  </fieldset>
+
   <fieldset class="turns">
-    <legend>Conversation</legend>
+    <legend>Conversation<span data-kind="script"> (optional: the AI chat that produced the script, if any)</span></legend>
     <p class="muted">One box per message, in order. Paste the AI's replies as-is: Markdown, code blocks, lists and tables are kept. Empty boxes are ignored.</p>
     <div id="turns">
       <?php foreach ($form['messages'] as $m): ?>

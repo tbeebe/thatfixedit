@@ -11,8 +11,8 @@
  * Downloads are served by the site as text/plain attachments with a server-chosen filename,
  * straight from the stored text: nothing a user uploads is ever passed through as a file.
  *
- * Blocks are numbered by rendering the fix through md() in page order (summary, then each
- * message), so the numbers always match what the page shows, nested blocks included.
+ * Blocks are numbered by rendering the fix through md() in page order (summary, then the script
+ * of a script entry, then each message), so the numbers always match what the page shows, nested blocks included.
  */
 
 const CODE_DL_MAX_BYTES = 100_000;
@@ -115,17 +115,108 @@ function code_danger_scan(string $code): array
     return $found;
 }
 
-/** "fix-123-2.sh": built only from numbers and the allowlisted extension. */
-function code_filename(int $fixId, int $n, string $ext): string
+/**
+ * "fix-123-2.sh": built only from numbers and the allowlisted extension. A script entry's own
+ * block uses its original name instead, reduced to [A-Za-z0-9_-] plus the same allowlisted
+ * extension ("rotate_logs.sh", "cleanup.bat.txt"), so the name can't smuggle in another type.
+ */
+function code_filename(int $fixId, int $n, string $ext, ?string $scriptName = null): string
 {
+    if ($scriptName !== null && $scriptName !== '') {
+        $stem = pathinfo(str_replace('\\', '/', $scriptName), PATHINFO_FILENAME);
+        $stem = substr(trim((string)preg_replace('/[^A-Za-z0-9_-]+/', '-', $stem), '-_'), 0, 60);
+        if (in_array(strtolower($stem), ['dockerfile', 'makefile'], true) && in_array($ext, ['Dockerfile', 'mk'], true)) {
+            return ucfirst(strtolower($stem));
+        }
+        if ($stem !== '') {
+            return $ext === 'Dockerfile' ? "$stem.Dockerfile" : "$stem.$ext";
+        }
+    }
     return $ext === 'Dockerfile' ? "fix-$fixId-$n.Dockerfile" : "fix-$fixId-$n.$ext";
+}
+
+/* ---------- script entries ---------- */
+
+/** File extension => language tag, for script entries without an explicit language. */
+const SCRIPT_EXT_LANGS = [
+    'sh' => 'bash', 'bash' => 'bash', 'zsh' => 'zsh', 'ksh' => 'ksh', 'py' => 'python', 'php' => 'php', 'rb' => 'ruby',
+    'pl' => 'perl', 'pm' => 'perl', 'ps1' => 'powershell', 'psm1' => 'powershell', 'sql' => 'sql',
+    'yml' => 'yaml', 'yaml' => 'yaml', 'json' => 'json', 'toml' => 'toml', 'ini' => 'ini', 'conf' => 'conf', 'cfg' => 'conf',
+    'service' => 'systemd', 'timer' => 'systemd', 'socket' => 'systemd', 'mk' => 'makefile', 'go' => 'go', 'rs' => 'rust',
+    'c' => 'c', 'h' => 'c', 'cpp' => 'cpp', 'cc' => 'cpp', 'hpp' => 'cpp', 'java' => 'java', 'cs' => 'csharp',
+    'ts' => 'typescript', 'js' => 'javascript', 'mjs' => 'javascript', 'cjs' => 'javascript', 'lua' => 'lua',
+    'awk' => 'awk', 'sed' => 'sed', 'tf' => 'terraform', 'xml' => 'xml', 'csv' => 'csv',
+    'bat' => 'bat', 'cmd' => 'cmd', 'vbs' => 'vbs', 'reg' => 'reg',
+];
+
+/** Interpreter on a "#!" line => language tag. */
+const SCRIPT_SHEBANG_LANGS = [
+    'bash' => 'bash', 'sh' => 'bash', 'dash' => 'bash', 'zsh' => 'zsh', 'ksh' => 'ksh', 'python' => 'python',
+    'perl' => 'perl', 'ruby' => 'ruby', 'php' => 'php', 'node' => 'javascript', 'pwsh' => 'powershell',
+    'awk' => 'awk', 'gawk' => 'awk', 'sed' => 'sed', 'lua' => 'lua',
+];
+
+/**
+ * Language tag for a script: the one given (if it's a plain tag), else from the filename,
+ * else from the "#!" line. '' if unknown (shown as plain code, no Download button).
+ */
+function script_language(?string $given, ?string $filename, string $code): string
+{
+    $given = strtolower(trim((string)$given));
+    if ($given !== '' && preg_match('/^[a-z0-9][a-z0-9#+._-]{0,29}$/', $given)) {
+        return $given;
+    }
+    $base = basename(str_replace('\\', '/', (string)$filename));
+    if (preg_match('/^(dockerfile|containerfile)(\..*)?$/i', $base)) {
+        return 'dockerfile';
+    }
+    if (preg_match('/^(gnu)?makefile$/i', $base)) {
+        return 'makefile';
+    }
+    $ext = strtolower(pathinfo($base, PATHINFO_EXTENSION));
+    if (isset(SCRIPT_EXT_LANGS[$ext])) {
+        return SCRIPT_EXT_LANGS[$ext];
+    }
+    if (preg_match('~^#!\s*(?:\S*/)?([a-z]+)[0-9.]*(?:\s+(?:-\S+\s+)*([a-z]+)[0-9.]*)?~', $code, $m)) {
+        $interp = $m[1] === 'env' ? ($m[2] ?? '') : $m[1];
+        return SCRIPT_SHEBANG_LANGS[$interp] ?? '';
+    }
+    return '';
+}
+
+/** The script as a fenced Markdown block (fence longer than any backtick run inside it). */
+function script_markdown(string $lang, string $code): string
+{
+    preg_match_all('/`+/', $code, $m);
+    $longest = $m[0] ? max(array_map('strlen', $m[0])) : 0;
+    $fence = str_repeat('`', max(3, $longest + 1));
+    return $fence . $lang . "\n" . rtrim($code, "\n") . "\n" . $fence;
+}
+
+/** Block number of a script entry's script (it follows the summary's blocks); 0 for chats. */
+function fix_script_block_no(array $fix): int
+{
+    if (($fix['kind'] ?? 'chat') !== 'script') {
+        return 0;
+    }
+    $count = 0;
+    $GLOBALS['md_code_hook'] = function () use (&$count): string {
+        $count++;
+        return '';
+    };
+    try {
+        md($fix['summary']);
+    } finally {
+        $GLOBALS['md_code_hook'] = null;
+    }
+    return $count + 1;
 }
 
 /* ---------- hooking into md() ---------- */
 
 /**
  * Renders the fix's summary and messages through md() exactly as the page does, and
- * returns every code block in order: [['lang' => 'bash', 'code' => '…'], …] (1-based keys).
+ * returns every code block in order (summary, script, messages): [['lang' => 'bash', 'code' => '…'], …] (1-based keys).
  */
 function fix_code_blocks(array $fix, array $messages): array
 {
@@ -136,6 +227,9 @@ function fix_code_blocks(array $fix, array $messages): array
     };
     try {
         md($fix['summary']);
+        if (($fix['kind'] ?? 'chat') === 'script') {
+            md(script_markdown((string)$fix['script_lang'], (string)$fix['script_code']));
+        }
         foreach ($messages as $m) {
             md($m['content']);
         }
@@ -148,15 +242,17 @@ function fix_code_blocks(array $fix, array $messages): array
 /** Called by the fix page before rendering: adds Download buttons and warnings to code blocks. */
 function code_tools_begin(array $fix): void
 {
-    $n = 0;
     $fixId = (int)$fix['id'];
-    $GLOBALS['md_code_hook'] = function (string $lang, string $code) use (&$n, $fixId): array {
+    $scriptN = fix_script_block_no($fix);
+    $scriptName = $fix['script_name'] ?? null;
+    $n = 0;
+    $GLOBALS['md_code_hook'] = function (string $lang, string $code) use (&$n, $fixId, $scriptN, $scriptName): array {
         $n++;
         $tools = '';
         $before = '';
         $chk = code_download_check($lang, $code);
         if ($chk['ok']) {
-            $file = code_filename($fixId, $n, $chk['ext']);
+            $file = code_filename($fixId, $n, $chk['ext'], $n === $scriptN ? $scriptName : null);
             $tools = '<a class="code-btn dl-btn" href="/fix/' . $fixId . '/code/' . $n . '/' . e($file) . '" download="' . e($file)
                 . '" rel="nofollow" title="Download as ' . e($file) . ' (plain text)">Download</a>';
         } elseif ($chk['reason'] !== null) {

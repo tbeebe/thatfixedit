@@ -39,15 +39,36 @@
   });
 
   // Auto-grow textareas
-  function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 4, 900) + 'px'; }
+  function grow(t) {
+    if (t.offsetParent === null) return; // hidden: measure when it's shown
+    t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 4, 900) + 'px';
+  }
+  function growAll() { Array.prototype.forEach.call(document.querySelectorAll('.editor textarea'), grow); }
   document.addEventListener('input', function (ev) { if (ev.target.tagName === 'TEXTAREA') grow(ev.target); });
-  Array.prototype.forEach.call(document.querySelectorAll('.editor textarea'), grow);
+  document.addEventListener('tfi:kind', growAll);
+  growAll();
 
   // Warn before leaving with unsaved changes
   var form = document.getElementById('fix-form'), dirty = false;
   form.addEventListener('input', function () { dirty = true; });
   form.addEventListener('submit', function () { dirty = false; });
   window.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+})();
+
+// Conversation vs. script: show the fields and labels that apply
+(function () {
+  'use strict';
+  var radios = document.querySelectorAll('input[name="kind"]');
+  if (!radios.length) return;
+  function sync() {
+    var kind = document.querySelector('input[name="kind"]:checked').value;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (el) {
+      el.hidden = el.getAttribute('data-kind') !== kind;
+    });
+    document.dispatchEvent(new Event('tfi:kind'));
+  }
+  Array.prototype.forEach.call(radios, function (r) { r.addEventListener('change', sync); });
+  sync();
 })();
 
 // "I've reviewed these" -> show a Publish button right beside it

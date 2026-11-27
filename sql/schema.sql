@@ -24,7 +24,13 @@ CREATE TABLE IF NOT EXISTS fixes (
     slug          VARCHAR(100) NOT NULL,
     title         VARCHAR(200) NOT NULL,
     summary       TEXT         NOT NULL,           -- "The Fix" (markdown)
-    ai_used       VARCHAR(60)  NULL,               -- AI tool used, per fix ("Claude", "ChatGPT"...); NULL = unspecified
+    ai_used       VARCHAR(60)  NULL,               -- AI tool used, per fix ("Claude", "ChatGPT"...); "Human-written"; NULL = unspecified
+    kind          ENUM('chat','script') NOT NULL DEFAULT 'chat',  -- script = standalone script + description, no conversation needed
+    script_lang   VARCHAR(30)  NULL,               -- script entries: language tag (bash, python...)
+    script_name   VARCHAR(150) NULL,               -- script entries: original filename (download name)
+    script_code   MEDIUMTEXT   NULL,               -- script entries: the script itself
+    source_ref    VARCHAR(255) NULL,               -- importer's id for the source file (re-imports update, not duplicate)
+    source_hash   CHAR(40)     NULL,               -- sha1 of the imported script, to skip unchanged files
     body_text     MEDIUMTEXT   NOT NULL,           -- all message text, for full-text search
     status        ENUM('draft','published') NOT NULL DEFAULT 'draft',
     moderation    ENUM('none','held','approved') NOT NULL DEFAULT 'none',  -- held = flagged term, admin must approve
@@ -34,6 +40,8 @@ CREATE TABLE IF NOT EXISTS fixes (
     published_at  DATETIME     NULL,
     KEY idx_status_pub (status, published_at),
     KEY idx_user (user_id),
+    KEY idx_kind (kind, status),
+    UNIQUE KEY uq_user_source (user_id, source_ref),
     FULLTEXT KEY ft_title (title),
     FULLTEXT KEY ft_all (title, summary, body_text),
     CONSTRAINT fk_fix_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL

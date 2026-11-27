@@ -50,14 +50,16 @@ function page_search(): never
         $per = SEARCH_PER_PAGE[0];
     }
     $page = current_page();
-    [$fixes, $total, $allTotal] = $q === '' ? [[], 0, 0] : search_fixes($q, $per, ($page - 1) * $per);
-    $base = 'q=' . rawurlencode($q) . ($per !== SEARCH_PER_PAGE[0] ? "&n=$per" : '');
+    $show = isset(SEARCH_FILTERS[$_GET['show'] ?? '']) ? (string)$_GET['show'] : '';
+    [$fixes, $total, $allTotal] = $q === '' ? [[], 0, 0] : search_fixes($q, $per, ($page - 1) * $per, $show);
+    $base = 'q=' . rawurlencode($q) . ($per !== SEARCH_PER_PAGE[0] ? "&n=$per" : '') . ($show !== '' ? "&show=$show" : '');
     render('search', [
         'q' => $q,
         'fixes' => $fixes,
         'total' => $total,
         'allTotal' => $allTotal,
         'per' => $per,
+        'show' => $show,
         'page' => $page,
         'pager' => pagination($page, $total, $per, $base, ['Previous', 'Next']),
     ], [
@@ -272,7 +274,36 @@ function empty_fix_form(): array
 {
     return [
         'title' => '', 'summary' => '', 'tags' => '', 'ai_used' => null, 'status' => 'published',
+        'kind' => 'chat', 'script' => ['code' => '', 'lang' => '', 'name' => ''],
         'messages' => [['role' => 'user', 'content' => ''], ['role' => 'assistant', 'content' => '']],
+    ];
+}
+
+/** Editor/scan data for a stored fix. */
+function fix_form_data(array $fix): array
+{
+    $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
+    return [
+        'title' => $fix['title'],
+        'summary' => $fix['summary'],
+        'tags' => implode(', ', array_column($tags, 'name')),
+        'ai_used' => $fix['ai_used'],
+        'status' => $fix['status'],
+        'kind' => $fix['kind'],
+        'script' => ['code' => (string)$fix['script_code'], 'lang' => (string)$fix['script_lang'], 'name' => (string)$fix['script_name']],
+        'messages' => fix_messages((int)$fix['id']),
+    ];
+}
+
+/** Script fields from a form or API request, with the language worked out if not given. */
+function script_input(array $in): array
+{
+    $code = (string)($in['code'] ?? '');
+    $name = basename(str_replace('\\', '/', trim((string)($in['name'] ?? $in['filename'] ?? ''))));
+    return [
+        'code' => $code,
+        'name' => $name,
+        'lang' => script_language(is_scalar($in['lang'] ?? $in['language'] ?? null) ? (string)($in['lang'] ?? $in['language']) : null, $name, $code),
     ];
 }
 
@@ -285,6 +316,8 @@ function read_fix_form(): array
         'tags'    => trim((string)($_POST['tags'] ?? '')),
         'ai_used' => normalize_ai_used($_POST['ai_used'] ?? null),
         'status'  => ($_POST['status'] ?? '') === 'draft' ? 'draft' : 'published',
+        'kind'    => ($_POST['kind'] ?? '') === 'script' ? 'script' : 'chat',
+        'script'  => script_input(['code' => $_POST['script_code'] ?? '', 'lang' => $_POST['script_lang'] ?? '', 'name' => $_POST['script_name'] ?? '']),
         'messages' => [],
     ];
     $roles = (array)($_POST['role'] ?? []);
@@ -326,6 +359,11 @@ function clean_fix_data(array $data): array
     foreach ($data['messages'] as $i => $m) {
         $data['messages'][$i]['content'] = trim(clean_fix_text($m['content']));
     }
+    if (isset($data['script'])) {
+        // keep the first line's indentation; drop blank lines around the script
+        $data['script']['code'] = rtrim(preg_replace('/^(\s*\n)+/', '', clean_fix_text($data['script']['code'])) ?? '');
+        $data['script']['name'] = substr(trim(clean_fix_text($data['script']['name'])), 0, 150);
+    }
     $data['messages'] = array_values(array_filter($data['messages'], fn($m) => $m['content'] !== ''));
     return $data;
 }
@@ -342,10 +380,19 @@ function validate_fix_data(array $data): array
     if (strlen((string)($data['ai_used'] ?? '')) > 60) {
         $errors[] = '"AI used" is too long (60 characters max).';
     }
+    $isScript = ($data['kind'] ?? 'chat') === 'script';
     if ($data['summary'] === '') {
-        $errors[] = '"The Fix" summary is required — it\'s what readers (and Google) see first.';
+        $errors[] = $isScript
+            ? 'Add a description: what the script does and when you\'d use it. It\'s what readers (and Google) see first.'
+            : '"The Fix" summary is required — it\'s what readers (and Google) see first.';
     }
-    if (count($data['messages']) < 2) {
+    if ($isScript) {
+        if (trim($data['script']['code']) === '') {
+            $errors[] = 'Paste the script.';
+        } elseif (strlen($data['script']['code']) > 1_000_000) {
+            $errors[] = 'Script is too large (1 MB max).';
+        }
+    } elseif (count($data['messages']) < 2) {
         $errors[] = 'Add at least one question and one answer to the conversation.';
     }
     if (strlen(implode('', array_column($data['messages'], 'content'))) > 2_000_000) {
@@ -356,7 +403,8 @@ function validate_fix_data(array $data): array
 
 function fix_sensitive_scan(array $data): array
 {
-    return sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . implode("\n", array_column($data['messages'], 'content')));
+    $script = ($data['kind'] ?? 'chat') === 'script' ? $data['script']['code'] . "\n" : '';
+    return sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . $script . implode("\n", array_column($data['messages'], 'content')));
 }
 
 function editor(array $form, array $errors, array $warnings, ?array $fix): never
@@ -364,10 +412,11 @@ function editor(array $form, array $errors, array $warnings, ?array $fix): never
     if (count($form['messages']) === 0) {
         $form['messages'] = empty_fix_form()['messages'];
     }
+    $form += ['kind' => 'chat', 'script' => empty_fix_form()['script']];
     render('editor', compact('form', 'errors', 'warnings', 'fix'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
-        'scripts' => ['/assets/editor.js'],
+        'scripts' => ['/assets/editor.js?v=2'],
     ]);
 }
 
@@ -438,15 +487,7 @@ function page_edit(string $id): never
 {
     $fix = editable_fix($id);
     csrf_token();
-    $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
-    editor([
-        'title' => $fix['title'],
-        'summary' => $fix['summary'],
-        'tags' => implode(', ', array_column($tags, 'name')),
-        'ai_used' => $fix['ai_used'],
-        'status' => $fix['status'],
-        'messages' => fix_messages((int)$fix['id']),
-    ], [], [], $fix);
+    editor(fix_form_data($fix), [], [], $fix);
 }
 
 function do_edit(string $id): never
@@ -468,19 +509,10 @@ function do_set_status(string $id): never
         redirect($back);
     }
     if ($status === 'published') {
-        $data = [
-            'title' => $fix['title'],
-            'summary' => $fix['summary'],
-            'ai_used' => $fix['ai_used'],
-            'messages' => fix_messages((int)$fix['id']),
-        ];
+        $data = ['status' => 'published'] + fix_form_data($fix);
         // Same private-info gate as the editor: if anything is flagged, show it in the editor.
         if ($warnings = fix_sensitive_scan($data)) {
-            $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
-            editor($data + [
-                'tags' => implode(', ', array_column($tags, 'name')),
-                'status' => 'published',
-            ], [], $warnings, $fix);
+            editor($data, [], $warnings, $fix);
         }
     }
 
@@ -890,7 +922,7 @@ function do_code_download(string $id, string $n): never
         abort(404);
     }
     $body = rtrim($block['code'], "\n") . "\n";
-    $file = code_filename((int)$fix['id'], (int)$n, $chk['ext']);
+    $file = code_filename((int)$fix['id'], (int)$n, $chk['ext'], (int)$n === fix_script_block_no($fix) ? $fix['script_name'] : null);
     header('Content-Type: text/plain; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $file . '"');
     header('Content-Length: ' . strlen($body));

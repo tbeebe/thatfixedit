@@ -1,12 +1,20 @@
-<?php /** @var string $q @var array $fixes @var int $total @var int $allTotal @var int $per @var int $page @var string $pager */ ?>
+<?php /** @var string $q @var array $fixes @var int $total @var int $allTotal @var int $per @var string $show @var int $page @var string $pager */ ?>
 <h1>Search</h1>
 <form class="big-search" action="/search" method="get" role="search">
   <label class="sr-only" for="sq">Search fixes</label>
   <input id="sq" type="search" name="q" value="<?= e($q) ?>" placeholder="Describe the problem…" autofocus>
   <?php if ($per !== SEARCH_PER_PAGE[0]): ?><input type="hidden" name="n" value="<?= $per ?>"><?php endif; ?>
+  <?php if ($show !== ''): ?><input type="hidden" name="show" value="<?= e($show) ?>"><?php endif; ?>
   <button class="btn">Search</button>
 </form>
 <?php if ($q !== ''): ?>
+  <?php $qs = '/search?q=' . rawurlencode($q) . ($per !== SEARCH_PER_PAGE[0] ? '&n=' . $per : ''); ?>
+  <p class="search-filter">Show:
+    <?php foreach (['' => 'Everything'] + array_map(fn($f) => $f[0], SEARCH_FILTERS) as $key => $label): ?>
+      <?php if ($key === $show): ?><span class="current" aria-current="true"><?= e($label) ?></span>
+      <?php else: ?><a href="<?= e($qs . ($key !== '' ? '&show=' . $key : '')) ?>" rel="nofollow"><?= e($label) ?></a><?php endif; ?>
+    <?php endforeach; ?>
+  </p>
   <div class="result-bar">
     <p class="result-count">
       <?php if ($total > 0): ?>
@@ -26,7 +34,7 @@
           <?php if ($n === $per): ?>
             <span class="current" aria-current="true"><?= $n ?></span>
           <?php else: ?>
-            <a href="/search?q=<?= e(rawurlencode($q)) ?><?= $n !== SEARCH_PER_PAGE[0] ? '&amp;n=' . $n : '' ?>"><?= $n ?></a>
+            <a href="/search?q=<?= e(rawurlencode($q)) ?><?= $n !== SEARCH_PER_PAGE[0] ? '&amp;n=' . $n : '' ?><?= $show !== '' ? '&amp;show=' . e($show) : '' ?>"><?= $n ?></a>
           <?php endif; ?>
         <?php endforeach; ?>
         per page</p>
