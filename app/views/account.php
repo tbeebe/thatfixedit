@@ -72,6 +72,7 @@
       {"role": "assistant", "content": "On AIX 7.2 the driver is tied to..."}
     ]
   }'</code></pre></div>
+    <p>Full details for developers: <a href="https://github.com/tbeebe/thatfixedit/blob/main/docs/API.md" rel="noopener">API reference</a>.</p>
   </details>
 
   <h2>Change password</h2>

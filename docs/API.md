@@ -1,0 +1,427 @@
+# That Fixed It: API reference
+
+This API lets tools submit troubleshooting conversations to [thatfixedit.info](https://thatfixedit.info) on behalf of a contributor. Examples of such tools: Claude skills, scripts, browser extensions, chat exporters.
+
+Each submission becomes a public page with a short **"The fix"** summary at the top and the full conversation underneath. Search engines can find the page.
+
+- **Base URL:** `https://thatfixedit.info`
+- **Format:** JSON in, JSON out (UTF-8)
+- **Auth:** per-user API key, sent as a Bearer token
+- **Version:** v1 (unversioned paths). Breaking changes will be announced in this file. New response fields may be added at any time, so clients should ignore fields they don't recognise.
+
+---
+
+## Contents
+
+1. [Getting an API key](#1-getting-an-api-key)
+2. [Authentication](#2-authentication)
+3. [Endpoints](#3-endpoints)
+   - [GET /api/me](#get-apime)
+   - [POST /api/fixes](#post-apifixes)
+4. [Draft vs. published](#4-draft-vs-published)
+5. [Private-information scan](#5-private-information-scan)
+6. [Errors](#6-errors)
+7. [Limits](#7-limits)
+8. [Content formatting](#8-content-formatting)
+9. [Examples](#9-examples)
+10. [Guidelines for client developers](#10-guidelines-for-client-developers)
+
+---
+
+## 1. Getting an API key
+
+Only approved contributors have accounts. Reading the site needs no account; posting does.
+
+1. Log in at <https://thatfixedit.info/login>.
+2. Go to **Account** (<https://thatfixedit.info/account>) → **API key** → **Generate API key**.
+3. Copy the key. **It is shown only once.** The site stores only a hash of it.
+
+Keys look like `tfi_` followed by 48 lowercase hex characters (52 characters total):
+
+```
+tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
+```
+
+From the same page a user can:
+
+- **Reissue** the key. A new key is created and the old one stops working **immediately**.
+- **Revoke** the key. It stops working and no replacement is issued.
+- Choose what happens to API submissions: **Save as a draft** (the default) or **Publish automatically**. See [section 4](#4-draft-vs-published).
+
+Site admins can also revoke any user's key.
+
+> **Client developers:** never hard-code or bundle a key. Ask the user for their own key and store it as a secret, for example in an environment variable such as `THATFIXEDIT_API_KEY` or the OS keychain.
+
+---
+
+## 2. Authentication
+
+Send the key on every request, preferably as a Bearer token:
+
+```http
+Authorization: Bearer tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
+```
+
+This header is also accepted:
+
+```http
+X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
+```
+
+- HTTPS is required. Plain HTTP is redirected, and the key would be exposed in transit.
+- There are no sessions or cookies. Each request is authenticated independently.
+- **Send a descriptive `User-Agent`** that names your tool, e.g. `User-Agent: my-fix-uploader/1.0`. The site is behind Cloudflare, which rejects some default library user agents before they reach the API. Python's built-in `urllib` (`Python-urllib/3.x`) is the known case. The result is `403` with the plain-text body `error code: 1010`. curl, `requests`, Node `fetch` and Go's `net/http` currently pass, but setting your own `User-Agent` is the safe choice.
+- Requests with a missing, malformed, invalid or revoked key get `401`. Repeated failures from one IP address are temporarily blocked with `429` (see [Limits](#7-limits)).
+
+---
+
+## 3. Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/me` | Check a key and find out the user's draft/publish setting |
+| `POST` | `/api/fixes` | Submit a new fix |
+
+Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both with a JSON error body.
+
+---
+
+### GET /api/me
+
+Returns the account that owns the key. Use it to validate a key during setup, or to tell the user in advance whether a submission will be a draft or go live.
+
+**Request**
+
+```bash
+curl https://thatfixedit.info/api/me \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY"
+```
+
+**Response `200 OK`**
+
+```json
+{
+  "username": "tom",
+  "display_name": "Tom",
+  "is_admin": false,
+  "default_status": "draft"
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `username` | string | Login name |
+| `display_name` | string | Name shown publicly as the author ("Shared by …") |
+| `is_admin` | boolean | Whether the user is a site admin |
+| `default_status` | `"draft"` \| `"published"` | The user's API setting. See [section 4](#4-draft-vs-published) |
+
+---
+
+### POST /api/fixes
+
+Creates a new fix page from a conversation.
+
+**Headers**
+
+```http
+Authorization: Bearer <key>
+Content-Type: application/json
+```
+
+**Request body**
+
+```json
+{
+  "title": "How do I change the driver used for an AIX 7.2 print queue?",
+  "summary": "The driver belongs to the **virtual printer**, not the queue. Remove it with `rmvirprt` and recreate it with `mkvirprt -t <model>`, then restart the queue.",
+  "tags": ["AIX", "printing", "AIX 7.2"],
+  "messages": [
+    {
+      "role": "user",
+      "content": "How do I change the driver used for an AIX 7.2 print queue? It's currently using the generic PCL one."
+    },
+    {
+      "role": "assistant",
+      "content": "On AIX 7.2 the driver is tied to the virtual printer. To change it:\n\n1. Remove the old virtual printer:\n   ```sh\n   rmvirprt -q lp0 -d lp0dev\n   ```\n2. Recreate it with the new model:\n   ```sh\n   mkvirprt -d lp0dev -q lp0 -n lp0 -t hplj-4si\n   ```"
+    },
+    {
+      "role": "user",
+      "content": "That worked, thanks."
+    }
+  ]
+}
+```
+
+**Fields**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `title` | string | **yes** | Max 200 characters. Phrase it as the question someone would type into a search engine. It becomes the page title and URL slug. Whitespace is collapsed. |
+| `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. |
+| `messages` | array | **yes** | The conversation in order. Must contain at least two non-empty messages after empty ones are removed. In practice, at least one question and one answer. |
+| `messages[].role` | string | **yes** | `"user"` for the person asking, `"assistant"` for Claude. `"claude"` is accepted as an alias for `"assistant"`. **Any other value is treated as `"user"`.** |
+| `messages[].content` | string (Markdown) | **yes** | The message text. Messages that are empty or whitespace-only are silently dropped. |
+| `tags` | array of strings, or a comma-separated string | no | Topics such as `["AIX", "printing"]`. Max 10 tags, each up to 50 characters. Duplicates (case-insensitive) are merged. Tags become browsable pages (`/tag/aix`). |
+| `status` | `"draft"` \| `"published"` | no | What you'd like to happen. The user's account setting can override it. See [section 4](#4-draft-vs-published). Any other value returns `422`. |
+| `ack_sensitive` | boolean | no | Default `false`. Set `true` to publish even if the private-info scan finds something. Only send this after a human has confirmed the content is safe. See [section 5](#5-private-information-scan). |
+
+Unknown fields are ignored.
+
+**Response `201 Created`**
+
+The `Location` header contains the URL of the new page.
+
+```http
+HTTP/1.1 201 Created
+Location: https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue
+Content-Type: application/json; charset=utf-8
+```
+
+```json
+{
+  "id": 12,
+  "url": "https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue",
+  "edit_url": "https://thatfixedit.info/fix/12/edit",
+  "status": "draft",
+  "message": "Saved as draft: https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue. Your account saves API submissions as drafts. Review and publish it on the site.",
+  "draft_reason": "Your account saves API submissions as drafts. Review and publish it on the site.",
+  "warnings": []
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Fix ID |
+| `url` | string | The page's permanent public URL. For a draft, this URL only works for the owner (and admins) while logged in, until it's published. |
+| `edit_url` | string | Where the user can review, edit and publish it (login required) |
+| `status` | `"draft"` \| `"published"` | What the fix **actually** became. Always check this; don't assume your requested `status` was honoured. |
+| `message` | string | One human-readable sentence, suitable to show the user as-is |
+| `draft_reason` | string \| null | Why it was saved as a draft; `null` when published |
+| `warnings` | array of strings | Possible private information that was found, e.g. `"IPv4 address: 10.1.2.3"`. Can be non-empty even when published (with `ack_sensitive`). |
+
+Each successful call creates a **new** fix, so retrying a successful request makes a duplicate. See [guidelines](#10-guidelines-for-client-developers).
+
+---
+
+## 4. Draft vs. published
+
+Each user chooses, on their Account page, what happens to fixes submitted through the API:
+
+- **Save as a draft** (default). Submissions are saved privately. The user reviews them under **My fixes** and publishes from the site.
+- **Publish automatically.** Submissions go live immediately, with the exceptions in the table below.
+
+The final status is decided like this:
+
+| Account setting | Request | Private-info scan | Result | `draft_reason` |
+|---|---|---|---|---|
+| Save as a draft | anything | anything | `draft` | "Your account saves API submissions as drafts. …" |
+| Publish automatically | `"status": "draft"` | anything | `draft` | "Saved as a draft because the request asked for one." |
+| Publish automatically | no `status`, or `"published"` | something found, no `ack_sensitive` | `draft` | "Saved as a draft because it may contain private information …" |
+| Publish automatically | no `status`, or `"published"` | something found, `"ack_sensitive": true` | `published` | `null` |
+| Publish automatically | no `status`, or `"published"` | nothing found | `published` | `null` |
+
+Key points:
+
+- **The "draft" setting always wins.** A client can't skip the user's chosen review step.
+- **The simplest correct client leaves out `status`** and lets the user's setting decide.
+- Call `GET /api/me` and read `default_status` if you want to tell the user beforehand what will happen.
+
+---
+
+## 5. Private-information scan
+
+Each submission (title, summary and all messages) is scanned for things people often paste into troubleshooting chats by accident:
+
+| Detected | Example match |
+|---|---|
+| IPv4 address | `192.168.1.50` |
+| Email address | `admin@example.com` |
+| Password / secret assignment | `password=hunter2`, `api_key: abc123`, `token=…` |
+| Private key block | `-----BEGIN RSA PRIVATE KEY-----` |
+| AWS access key ID | `AKIA…` |
+| Internal hostname | `fileserver.corp`, `printer01.local`, `*.lan`, `*.internal`, `*.intra` |
+
+Matches are reported in `warnings` as `"<type>: <up to 3 samples>"`. The scan is a simple heuristic. It finds many false positives (for example a documentation IP like `10.0.0.1`) and it **won't** catch everything.
+
+Recommended client behaviour:
+
+1. **Before submitting**, prompt the user (or have the AI redact) to replace real hostnames, IPs, usernames, serial numbers and secrets with placeholders such as `myhost`, `10.0.0.x` or `********`.
+2. If the response has `warnings` and `status: "draft"`, show the warnings and the `edit_url` so the user can clean it up on the site.
+3. Only send `"ack_sensitive": true` after a human has explicitly confirmed the flagged items are safe to publish.
+
+---
+
+## 6. Errors
+
+Errors return a JSON body with an `error` message. Validation errors also include an `errors` list.
+
+```json
+{
+  "error": "Validation failed.",
+  "errors": [
+    "Give it a title — ideally the question as someone would search for it.",
+    "\"The Fix\" summary is required — it's what readers (and Google) see first.",
+    "Add at least one question and one answer to the conversation."
+  ]
+}
+```
+
+| Status | Meaning | What to do |
+|---|---|---|
+| `400` | Body isn't valid JSON | Fix the payload |
+| `403` with body `error code: 1010` | Blocked by Cloudflare before reaching the API, usually because of the client's default `User-Agent` | Send a descriptive `User-Agent` header (see [Authentication](#2-authentication)) |
+| `401` | Key missing, malformed, invalid or revoked | Ask the user to check or reissue their key on the Account page |
+| `404` | Unknown `/api/` endpoint | Check the path |
+| `405` | Wrong HTTP method | Use the method listed above |
+| `415` | `Content-Type` isn't `application/json` | Set the header |
+| `422` | Validation failed: see `errors` | Show the messages to the user; don't retry unchanged |
+| `429` | Too many failed key attempts from your IP | Wait 15 minutes; don't retry in a loop |
+| `500` | Server error (may be a plain-text body) | Retry later with backoff, but see the duplicate warning in [guidelines](#10-guidelines-for-client-developers) |
+
+`401` responses include a `WWW-Authenticate: Bearer` header.
+
+---
+
+## 7. Limits
+
+| Limit | Value |
+|---|---|
+| Request body | ~3 MB |
+| Combined message content | 2 MB |
+| `title` | 200 characters |
+| `tags` | 10 per fix, 50 characters each |
+| Failed key attempts | 24 per IP per 15 minutes, then `429` until the window passes |
+
+There is currently no rate limit on successful requests, but please be reasonable: this is a small community site.
+
+**CORS:** the API doesn't send CORS headers, so it can't be called directly from JavaScript running on other websites. Call it from a server, CLI, desktop app, browser extension background script, or an AI agent's tool/skill environment.
+
+---
+
+## 8. Content formatting
+
+`summary` and `messages[].content` are rendered as Markdown. Send Claude's replies exactly as produced. Supported:
+
+- Fenced code blocks with an optional language (` ```sh `), shown with a language label and a Copy button
+- Inline `code`, **bold** (`**…**`), *italic* (`*…*`)
+- Headings (`#` … `######`), automatically demoted so they never compete with the page title
+- Ordered and unordered lists, including nested lists and code blocks inside list items
+- Tables (`| a | b |` with a `|---|---|` row)
+- Blockquotes (`>`), horizontal rules (`---`)
+- Links `[text](https://…)` and bare `https://…` URLs. Only `http`/`https` links are linked, and they get `rel="nofollow ugc"`.
+
+Not supported, by design:
+
+- **Raw HTML is never rendered.** It's shown as literal text, which makes pasted HTML/XML snippets safe.
+- `_underscore_` emphasis isn't interpreted, so names like `file_name_here` stay intact.
+- Images aren't embedded.
+
+Single line breaks inside a paragraph are kept, so pasted command output keeps its shape. Still, wrap command output in code blocks for the best result.
+
+---
+
+## 9. Examples
+
+### curl
+
+```bash
+curl -sS -X POST https://thatfixedit.info/api/fixes \
+  -A "my-fix-uploader/1.0" \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  --data @fix.json
+```
+
+### Python (standard library only)
+
+```python
+import json, os, urllib.request, urllib.error
+
+def submit_fix(payload: dict) -> dict:
+    req = urllib.request.Request(
+        "https://thatfixedit.info/api/fixes",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {os.environ['THATFIXEDIT_API_KEY']}",
+            "Content-Type": "application/json",
+            # Required: Cloudflare blocks Python's default "Python-urllib" user agent (error 1010)
+            "User-Agent": "my-fix-uploader/1.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")
+        try:
+            err = json.loads(body)
+        except ValueError:
+            err = {"error": body}
+        raise RuntimeError(f"{e.code}: {err.get('error')} {err.get('errors', '')}") from None
+
+result = submit_fix({
+    "title": "How do I change the driver used for an AIX 7.2 print queue?",
+    "summary": "Recreate the virtual printer with `mkvirprt -t <model>`.",
+    "tags": ["AIX", "printing"],
+    "messages": [
+        {"role": "user", "content": "How do I change the driver...?"},
+        {"role": "assistant", "content": "On AIX 7.2 the driver is tied to the virtual printer..."},
+    ],
+})
+print(result["message"])
+for w in result["warnings"]:
+    print("  warning:", w)
+```
+
+### Node.js (18+)
+
+```js
+const res = await fetch("https://thatfixedit.info/api/fixes", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.THATFIXEDIT_API_KEY}`,
+    "Content-Type": "application/json",
+    "User-Agent": "my-fix-uploader/1.0",
+  },
+  body: JSON.stringify({
+    title: "How do I change the driver used for an AIX 7.2 print queue?",
+    summary: "Recreate the virtual printer with `mkvirprt -t <model>`.",
+    tags: ["AIX", "printing"],
+    messages: [
+      { role: "user", content: "How do I change the driver...?" },
+      { role: "assistant", content: "On AIX 7.2 the driver is tied to the virtual printer..." },
+    ],
+  }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(`${res.status}: ${data.error} ${(data.errors || []).join("; ")}`);
+console.log(data.message);
+```
+
+---
+
+## 10. Guidelines for client developers
+
+**Write a good page, not just a transcript.** Raw AI transcripts rank poorly and help few readers. A useful submission has:
+
+- a **title** phrased as the searchable question, with versions and product names ("…on AIX 7.2", "…in Postfix 3.8");
+- a **summary** that a reader in a hurry can act on: the actual fix, the key command, and any gotcha;
+- **tags** for the OS/product/area;
+- only the conversation turns that matter. Leave out unrelated tangents, but keep the dead ends that explain *why* the fix works.
+
+**Only submit fixes that worked.** The site's value is that every page is a confirmed solution. If the user didn't confirm that it worked, ask before submitting.
+
+**Redact first.** Replace real hostnames, IPs, usernames, customer names, serial numbers, file paths that reveal internals, and secrets with placeholders *before* sending. The server-side scan is a backstop, not a guarantee.
+
+**Show the user the result.** Display `message` (or `url` + `status`), any `warnings`, and for drafts the `edit_url`.
+
+**Avoid duplicates.** Each successful `POST` creates a new page. Don't retry automatically after a `201`, and be careful retrying after timeouts or `5xx`. If you're unsure whether a request went through, ask the user to check **My fixes** on the site instead of resending.
+
+**Protect the key.** Treat it like a password: keep it out of logs, prompts, screenshots, source control and error messages. If it leaks, the user can reissue it on the Account page.
+
+**Respect the user's draft setting.** Don't send `"status": "published"` or `"ack_sensitive": true` just to get around a draft. Leave out `status` unless the user explicitly asks for something different.
+
+---
+
+*Questions or problems with the API? Open an issue in this repository.*
