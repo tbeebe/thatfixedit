@@ -6,9 +6,14 @@ CREATE TABLE IF NOT EXISTS users (
     username       VARCHAR(50)  NOT NULL UNIQUE,
     display_name   VARCHAR(100) NOT NULL,
     password_hash  VARCHAR(255) NOT NULL,
+    api_key_hash         CHAR(64)    NULL,      -- sha256 of the key; key itself is never stored
+    api_key_prefix       VARCHAR(16) NULL,      -- first chars, for display ("tfi_1a2b3c4d…")
+    api_key_created_at   DATETIME    NULL,
+    api_key_last_used_at DATETIME    NULL,
     is_admin       TINYINT(1)   NOT NULL DEFAULT 0,
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    last_login_at  DATETIME     NULL
+    last_login_at  DATETIME     NULL,
+    UNIQUE KEY uq_api_key_hash (api_key_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fixes (

@@ -194,3 +194,49 @@ function save_fix(?int $id, int $userId, array $data): int
         throw $ex;
     }
 }
+
+/* ---------- API keys ---------- */
+
+const API_KEY_PREFIX = 'tfi_';
+
+function api_key_hash(string $key): string
+{
+    return hash('sha256', $key);
+}
+
+/** Issue (or reissue) a user's API key. The old key stops working immediately. Returns the plaintext key — show it once. */
+function issue_api_key(int $userId): string
+{
+    $key = API_KEY_PREFIX . bin2hex(random_bytes(24));
+    db()->prepare('UPDATE users SET api_key_hash = ?, api_key_prefix = ?, api_key_created_at = NOW(), api_key_last_used_at = NULL WHERE id = ?')
+        ->execute([api_key_hash($key), substr($key, 0, 12), $userId]);
+    return $key;
+}
+
+function revoke_api_key(int $userId): void
+{
+    db()->prepare('UPDATE users SET api_key_hash = NULL, api_key_prefix = NULL, api_key_created_at = NULL, api_key_last_used_at = NULL WHERE id = ?')
+        ->execute([$userId]);
+}
+
+function api_key_info(int $userId): ?array
+{
+    $st = db()->prepare('SELECT api_key_prefix AS prefix, api_key_created_at AS created_at, api_key_last_used_at AS last_used_at
+        FROM users WHERE id = ? AND api_key_hash IS NOT NULL');
+    $st->execute([$userId]);
+    return $st->fetch() ?: null;
+}
+
+function user_by_api_key(string $key): ?array
+{
+    if (!preg_match('/^' . API_KEY_PREFIX . '[0-9a-f]{48}$/', $key)) {
+        return null;
+    }
+    $st = db()->prepare('SELECT id, username, display_name, is_admin FROM users WHERE api_key_hash = ?');
+    $st->execute([api_key_hash($key)]);
+    $u = $st->fetch() ?: null;
+    if ($u) {
+        db()->prepare('UPDATE users SET api_key_last_used_at = NOW() WHERE id = ?')->execute([$u['id']]);
+    }
+    return $u;
+}

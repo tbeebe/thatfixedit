@@ -1,11 +1,66 @@
-<?php /** @var ?string $error */ $u = current_user(); ?>
-<section class="card narrow-card">
+<?php /** @var ?string $error @var ?array $apiKey @var ?string $newKey */ $u = current_user(); ?>
+<section class="card narrow-card wide-card">
   <h1>Account</h1>
   <p class="muted">Logged in as <strong><?= e($u['username']) ?></strong> (shown publicly as “<?= e($u['display_name']) ?>”).</p>
+
+  <h2 id="api-key">API key</h2>
+  <p class="muted">Lets tools and scripts post fixes as you. Keep it private, like a password. Fixes posted through the API are saved as drafts unless the request says otherwise.</p>
+
+  <?php if ($newKey): ?>
+    <div class="key-reveal" role="alert">
+      <p><strong>Copy your new key now. It won’t be shown again.</strong></p>
+      <div class="key-box"><code id="new-key"><?= e($newKey) ?></code><button type="button" class="btn btn-small js-copy" data-copy-target="new-key">Copy</button></div>
+      <p class="muted small">If you lose it, just reissue a new one.</p>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($apiKey): ?>
+    <dl class="key-meta">
+      <dt>Key</dt><dd><code><?= e($apiKey['prefix']) ?>…</code></dd>
+      <dt>Issued</dt><dd><?= e(fmt_date($apiKey['created_at'])) ?></dd>
+      <dt>Last used</dt><dd><?= e($apiKey['last_used_at'] ? fmt_date($apiKey['last_used_at']) : 'never') ?></dd>
+    </dl>
+    <div class="button-row">
+      <form method="post" action="/account" class="inline js-confirm" data-confirm="Reissue your API key? The current key will stop working immediately.">
+        <?= csrf_field() ?><input type="hidden" name="action" value="issue_key">
+        <button class="btn btn-small">Reissue key</button>
+      </form>
+      <form method="post" action="/account" class="inline js-confirm" data-confirm="Revoke your API key? Anything using it will stop working.">
+        <?= csrf_field() ?><input type="hidden" name="action" value="revoke_key">
+        <button class="btn btn-small btn-ghost">Revoke</button>
+      </form>
+    </div>
+  <?php else: ?>
+    <form method="post" action="/account">
+      <?= csrf_field() ?><input type="hidden" name="action" value="issue_key">
+      <button class="btn btn-small">Generate API key</button>
+    </form>
+  <?php endif; ?>
+
+  <details class="api-help">
+    <summary>How to use it</summary>
+    <p>Send the key in an <code>Authorization</code> header. Check that it works:</p>
+    <div class="code"><pre><code>curl -H "Authorization: Bearer YOUR_KEY" <?= e(url('/api/me')) ?></code></pre></div>
+    <p>Post a fix (saved as a draft for you to review):</p>
+    <div class="code"><pre><code>curl -X POST <?= e(url('/api/fixes')) ?> \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "How do I change the driver for an AIX 7.2 print queue?",
+    "summary": "Recreate the virtual printer with mkvirprt -t &lt;model&gt;.",
+    "tags": ["AIX", "printing"],
+    "status": "draft",
+    "messages": [
+      {"role": "user", "content": "How do I change the driver..."},
+      {"role": "assistant", "content": "On AIX 7.2 the driver is tied to..."}
+    ]
+  }'</code></pre></div>
+  </details>
+
   <h2>Change password</h2>
   <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
   <form method="post" action="/account" class="form">
-    <?= csrf_field() ?>
+    <?= csrf_field() ?><input type="hidden" name="action" value="password">
     <label>Current password <input type="password" name="current_password" autocomplete="current-password" required></label>
     <label>New password <small>(10+ characters)</small> <input type="password" name="new_password" minlength="10" autocomplete="new-password" required></label>
     <label>Confirm new password <input type="password" name="confirm_password" minlength="10" autocomplete="new-password" required></label>

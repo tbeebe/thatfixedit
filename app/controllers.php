@@ -149,7 +149,7 @@ function page_robots(): never
 {
     header('Content-Type: text/plain; charset=utf-8');
     echo "User-agent: *\n";
-    foreach (['/login', '/logout', '/submit', '/my', '/account', '/admin/', '/search'] as $p) {
+    foreach (['/login', '/logout', '/submit', '/my', '/account', '/admin/', '/search', '/api/'] as $p) {
         echo "Disallow: $p\n";
     }
     echo "\nSitemap: " . url('/sitemap.xml') . "\n";
@@ -264,7 +264,12 @@ function read_fix_form(): array
             'content' => $content,
         ];
     }
+    return [$data, validate_fix_data($data)];
+}
 
+/** Shared validation for the web editor and the API. */
+function validate_fix_data(array $data): array
+{
     $errors = [];
     if ($data['title'] === '') {
         $errors[] = 'Give it a title — ideally the question as someone would search for it.';
@@ -280,7 +285,12 @@ function read_fix_form(): array
     if (strlen(implode('', array_column($data['messages'], 'content'))) > 2_000_000) {
         $errors[] = 'Conversation is too large (2 MB max).';
     }
-    return [$data, $errors];
+    return $errors;
+}
+
+function fix_sensitive_scan(array $data): array
+{
+    return sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . implode("\n", array_column($data['messages'], 'content')));
 }
 
 function editor(array $form, array $errors, array $warnings, ?array $fix): never
@@ -303,7 +313,7 @@ function handle_fix_post(?array $fix): never
     [$data, $errors] = read_fix_form();
     $warnings = [];
     if (!$errors && $data['status'] === 'published' && empty($_POST['ack_sensitive'])) {
-        $warnings = sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . implode("\n", array_column($data['messages'], 'content')));
+        $warnings = fix_sensitive_scan($data);
     }
     if ($errors || $warnings) {
         editor($data, $errors, $warnings, $fix);
@@ -382,15 +392,36 @@ function page_my(): never
 
 function page_account(?string $error = null): never
 {
-    require_login();
+    $u = require_login();
     csrf_token();
-    render('account', ['error' => $error], ['title' => 'Account', 'robots' => 'noindex']);
+    // A newly issued key is shown exactly once, then forgotten.
+    $newKey = $_SESSION['new_api_key'] ?? null;
+    unset($_SESSION['new_api_key']);
+    header('Cache-Control: no-store');
+    render('account', [
+        'error'  => $error,
+        'apiKey' => api_key_info((int)$u['id']),
+        'newKey' => $newKey,
+    ], ['title' => 'Account', 'robots' => 'noindex']);
 }
 
 function do_account(): never
 {
     $u = require_login();
     check_csrf();
+
+    $action = (string)($_POST['action'] ?? 'password');
+    if ($action === 'issue_key') {
+        $_SESSION['new_api_key'] = issue_api_key((int)$u['id']);
+        flash('New API key issued. Any previous key has stopped working.');
+        redirect('/account#api-key');
+    }
+    if ($action === 'revoke_key') {
+        revoke_api_key((int)$u['id']);
+        flash('API key revoked.');
+        redirect('/account#api-key');
+    }
+
     $st = db()->prepare('SELECT password_hash FROM users WHERE id = ?');
     $st->execute([$u['id']]);
     $hash = (string)$st->fetchColumn();
@@ -417,6 +448,7 @@ function page_admin_users(?string $error = null): never
     require_admin();
     csrf_token();
     $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
+        u.api_key_prefix, u.api_key_last_used_at,
         (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
     render('admin_users', ['users' => $users, 'error' => $error], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
@@ -465,6 +497,11 @@ function do_admin_users(): never
             }
             $pdo->prepare('UPDATE users SET is_admin = 1 - is_admin WHERE id = ?')->execute([$uid]);
             flash('Admin rights updated.');
+            break;
+
+        case 'revoke_key':
+            revoke_api_key($uid);
+            flash('API key revoked.');
             break;
 
         case 'delete':

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/app/bootstrap.php';
 require APP_DIR . '/controllers.php';
+require APP_DIR . '/api.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -35,6 +36,9 @@ $routes = [
 
     ['GET',  '#^/admin/users$#',              'page_admin_users'],
     ['POST', '#^/admin/users$#',              'do_admin_users'],
+
+    ['GET',  '#^/api/me$#',                   'api_me'],
+    ['POST', '#^/api/fixes$#',                'api_create_fix'],
 ];
 
 try {
@@ -49,11 +53,11 @@ try {
             $allowed = true;
         }
     }
+    $isApi = str_starts_with($path, '/api/');
     if ($allowed) {
-        http_response_code(405);
-        exit('Method not allowed');
+        $isApi ? api_error(405, 'Method not allowed.') : (http_response_code(405) && exit('Method not allowed'));
     }
-    abort(404);
+    $isApi ? api_error(404, 'Unknown API endpoint.') : abort(404);
 } catch (PDOException $ex) {
     error_log('[thatfixedit] DB error: ' . $ex->getMessage());
     http_response_code(500);

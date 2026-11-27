@@ -5,7 +5,7 @@
 
 <div class="table-wrap">
 <table class="admin-table">
-  <thead><tr><th>Username</th><th>Display name</th><th>Role</th><th>Fixes</th><th>Last login</th><th>Actions</th></tr></thead>
+  <thead><tr><th>Username</th><th>Display name</th><th>Role</th><th>Fixes</th><th>Last login</th><th>API key</th><th>Actions</th></tr></thead>
   <tbody>
   <?php foreach ($users as $u): ?>
     <tr>
@@ -14,6 +14,15 @@
       <td><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?></td>
       <td><?= (int)$u['fix_count'] ?></td>
       <td><?= e($u['last_login_at'] ? fmt_date($u['last_login_at']) : 'never') ?></td>
+      <td>
+        <?php if ($u['api_key_prefix']): ?>
+          <code><?= e($u['api_key_prefix']) ?>…</code><br><small class="muted">used <?= e($u['api_key_last_used_at'] ? fmt_date($u['api_key_last_used_at']) : 'never') ?></small>
+          <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Revoke <?= e($u['username']) ?>’s API key?">
+            <?= csrf_field() ?><input type="hidden" name="action" value="revoke_key"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+            <button class="linklike danger">Revoke</button>
+          </form>
+        <?php else: ?><span class="muted">none</span><?php endif; ?>
+      </td>
       <td class="actions">
         <details>
           <summary>Reset password</summary>

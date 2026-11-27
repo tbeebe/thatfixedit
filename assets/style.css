@@ -181,3 +181,17 @@ th { background: var(--code-bg); }
   .the-fix { padding-inline: 14px; }
   .turn-body { padding-inline: 13px; }
 }
+
+/* account: API key */
+.wide-card { max-width: 640px; }
+.key-reveal { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: var(--radius); padding: 4px 16px 8px; margin: 12px 0; }
+.key-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.key-box code { flex: 1 1 260px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: .85rem; overflow-wrap: anywhere; user-select: all; }
+.key-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0 14px; }
+.key-meta dt { color: var(--muted); }
+.key-meta dd { margin: 0; }
+.button-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.api-help { margin: 18px 0 8px; }
+.api-help summary { cursor: pointer; color: var(--brand); }
+.api-help .code pre { font-size: .8rem; }
+.small { font-size: .85rem; }

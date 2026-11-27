@@ -19,3 +19,15 @@
     box.appendChild(b);
   });
 })();
+(function () {
+  'use strict';
+  Array.prototype.forEach.call(document.querySelectorAll('.js-copy'), function (b) {
+    b.addEventListener('click', function () {
+      var el = document.getElementById(b.getAttribute('data-copy-target'));
+      if (!el || !navigator.clipboard) return;
+      navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+        var t = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = t; }, 1500);
+      });
+    });
+  });
+})();
