@@ -200,3 +200,12 @@ th { background: var(--code-bg); }
 .api-prefs legend { font-weight: 600; padding: 0 4px; }
 .form label.radio-option { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0; }
 .radio-option input { margin-top: 5px; }
+
+/* draft preview + quick publish */
+.draft-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: var(--radius); padding: 10px 14px; margin: 10px 0 4px; }
+.draft-bar-actions { display: flex; gap: 8px; align-items: center; }
+.owner-actions { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; }
+.status-cell { white-space: nowrap; }
+.status-cell .badge { margin-right: 8px; }
+.drafts-note { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px 12px; }

@@ -253,3 +253,11 @@ function user_by_api_key(string $key): ?array
     }
     return $u;
 }
+
+/** Flip a fix between draft and published without touching its content. */
+function set_fix_status(int $id, string $status): void
+{
+    $publish = $status === 'published';
+    db()->prepare('UPDATE fixes SET status = ?, published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?')
+        ->execute([$publish ? 'published' : 'draft', $id]);
+}

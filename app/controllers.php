@@ -367,6 +367,38 @@ function do_edit(string $id): never
     handle_fix_post(editable_fix($id));
 }
 
+/** One-click publish / unpublish from My fixes or the fix page. */
+function do_set_status(string $id): never
+{
+    $fix = editable_fix($id);
+    check_csrf();
+    $status = ($_POST['status'] ?? '') === 'published' ? 'published' : 'draft';
+    // return=fix -> back to the fix page; otherwise a local path such as /my or /my?all=1
+    $back = ($_POST['return'] ?? '') === 'fix' ? fix_url($fix) : safe_next($_POST['return'] ?? null);
+
+    if ($status === 'published') {
+        $data = [
+            'title' => $fix['title'],
+            'summary' => $fix['summary'],
+            'messages' => fix_messages((int)$fix['id']),
+        ];
+        // Same private-info gate as the editor: if anything is flagged, show it in the editor.
+        if ($warnings = fix_sensitive_scan($data)) {
+            $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
+            editor($data + [
+                'tags' => implode(', ', array_column($tags, 'name')),
+                'status' => 'published',
+            ], [], $warnings, $fix);
+        }
+    }
+
+    set_fix_status((int)$fix['id'], $status);
+    flash($status === 'published'
+        ? 'Published "' . $fix['title'] . '". It\'s now live.'
+        : 'Moved "' . $fix['title'] . '" back to draft. Only you and admins can see it.');
+    redirect($back);
+}
+
 function do_delete(string $id): never
 {
     $fix = editable_fix($id);

@@ -8,6 +8,11 @@
     <a class="btn" href="/submit">Share a fix</a>
   </div>
 </div>
+<?php $drafts = count(array_filter($fixes, fn($f) => $f['status'] !== 'published'));
+$returnTo = $all ? '/my?all=1' : '/my'; ?>
+<?php if ($drafts): ?>
+  <p class="drafts-note"><?= $drafts ?> draft<?= $drafts === 1 ? '' : 's' ?> waiting for review. Click a title to preview it, then publish from there or right here.</p>
+<?php endif; ?>
 <?php if ($fixes): ?>
 <div class="table-wrap">
 <table class="admin-table">
@@ -17,7 +22,20 @@
     <tr>
       <td><a href="<?= e(fix_url($f)) ?>"><?= e($f['title']) ?></a></td>
       <?php if ($all): ?><td><?= e($f['author'] ?? '—') ?></td><?php endif; ?>
-      <td><span class="badge <?= $f['status'] === 'published' ? 'badge-ok' : '' ?>"><?= e(ucfirst($f['status'])) ?></span></td>
+      <td class="status-cell">
+        <span class="badge <?= $f['status'] === 'published' ? 'badge-ok' : '' ?>"><?= $f['status'] === 'published' ? 'Live' : 'Draft' ?></span>
+        <?php if ($f['status'] === 'published'): ?>
+          <form method="post" action="/fix/<?= (int)$f['id'] ?>/status" class="inline js-confirm" data-confirm="Unpublish “<?= e($f['title']) ?>”? It will be hidden from the public until you publish it again.">
+            <?= csrf_field() ?><input type="hidden" name="status" value="draft"><input type="hidden" name="return" value="<?= e($returnTo) ?>">
+            <button class="linklike">Unpublish</button>
+          </form>
+        <?php else: ?>
+          <form method="post" action="/fix/<?= (int)$f['id'] ?>/status" class="inline">
+            <?= csrf_field() ?><input type="hidden" name="status" value="published"><input type="hidden" name="return" value="<?= e($returnTo) ?>">
+            <button class="btn btn-small">Publish</button>
+          </form>
+        <?php endif; ?>
+      </td>
       <td><?= e(fmt_date($f['updated_at'])) ?></td>
       <td class="actions">
         <a href="/fix/<?= (int)$f['id'] ?>/edit">Edit</a>

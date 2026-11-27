@@ -1,7 +1,18 @@
 <?php /** @var array $fix @var array $messages */ ?>
 <article class="fix">
   <header class="fix-header">
-    <?php if ($fix['status'] !== 'published'): ?><p class="notice">Draft — only you and admins can see this page.</p><?php endif; ?>
+    <?php if ($fix['status'] !== 'published'): ?>
+      <div class="draft-bar" role="status">
+        <div><strong>Draft preview.</strong> This is how the page will look. Only you and admins can see it until it's published.</div>
+        <div class="draft-bar-actions">
+          <a class="btn btn-small btn-ghost" href="/fix/<?= (int)$fix['id'] ?>/edit">Edit</a>
+          <form method="post" action="/fix/<?= (int)$fix['id'] ?>/status" class="inline">
+            <?= csrf_field() ?><input type="hidden" name="status" value="published"><input type="hidden" name="return" value="fix">
+            <button class="btn btn-small">Publish now</button>
+          </form>
+        </div>
+      </div>
+    <?php endif; ?>
     <h1><?= e($fix['title']) ?></h1>
     <p class="meta">
       <?php foreach ($fix['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
@@ -11,8 +22,14 @@
         <span>Updated <time datetime="<?= e(iso_date($fix['updated_at'])) ?>"><?= e(fmt_date($fix['updated_at'])) ?></time></span>
       <?php endif; ?>
     </p>
-    <?php if (can_edit($fix)): ?>
-      <p class="owner-actions"><a class="btn btn-small btn-ghost" href="/fix/<?= (int)$fix['id'] ?>/edit">Edit</a></p>
+    <?php if (can_edit($fix) && $fix['status'] === 'published'): ?>
+      <div class="owner-actions">
+        <a class="btn btn-small btn-ghost" href="/fix/<?= (int)$fix['id'] ?>/edit">Edit</a>
+        <form method="post" action="/fix/<?= (int)$fix['id'] ?>/status" class="inline js-confirm" data-confirm="Unpublish this fix? It will be hidden from the public until you publish it again.">
+          <?= csrf_field() ?><input type="hidden" name="status" value="draft"><input type="hidden" name="return" value="fix">
+          <button class="btn btn-small btn-ghost">Unpublish</button>
+        </form>
+      </div>
     <?php endif; ?>
   </header>
 
