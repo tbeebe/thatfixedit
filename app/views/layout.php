@@ -14,7 +14,9 @@ $q = $q ?? '';
 <?php if (!empty($meta['description'])): ?>
 <meta name="description" content="<?= e($meta['description']) ?>">
 <?php endif; ?>
-<?php if (!empty($meta['robots'])): ?>
+<?php if (is_test_site()): ?>
+<meta name="robots" content="noindex, nofollow">
+<?php elseif (!empty($meta['robots'])): ?>
 <meta name="robots" content="<?= e($meta['robots']) ?>">
 <?php endif; ?>
 <?php if (!empty($meta['canonical'])): ?>
@@ -29,13 +31,14 @@ $q = $q ?? '';
 <?php endif; ?>
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=8">
+<link rel="stylesheet" href="/assets/style.css?v=10">
 <?php if (!empty($meta['jsonld'])): ?>
 <script type="application/ld+json"><?= json_encode($meta['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php endif; ?>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<?php if (is_test_site()): ?><div class="env-banner">Test site: data here is for testing only and may be wiped at any time.</div><?php endif; ?>
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">✓</span> <?= e($site) ?></a>

@@ -62,6 +62,9 @@ function page_fix(string $id, string $slug = ''): never
     if ($fix['status'] === 'published' && $slug !== $fix['slug']) {
         redirect(fix_url($fix), 301);
     }
+    if ($fix['is_test']) {
+        header('X-Robots-Tag: noindex, nofollow');
+    }
     $messages = fix_messages((int)$fix['id']);
     $fix['tags'] = tags_for([$fix['id']])[$fix['id']] ?? [];
     $desc = truncate(plain_text($fix['summary']), 155);
@@ -70,7 +73,7 @@ function page_fix(string $id, string $slug = ''): never
         'title'       => $fix['title'],
         'description' => $desc,
         'canonical'   => url(fix_url($fix)),
-        'robots'      => $fix['status'] === 'published' ? null : 'noindex',
+        'robots'      => ($fix['status'] !== 'published' || $fix['is_test']) ? 'noindex, nofollow' : null,
         'og_type'     => 'article',
         'jsonld'      => [
             '@context' => 'https://schema.org',
@@ -119,6 +122,7 @@ function page_tag(string $slug): never
         'title' => $tag['name'] . ' fixes' . ($page > 1 ? " – page $page" : ''),
         'description' => "$total solved " . $tag['name'] . ' problem' . ($total === 1 ? '' : 's') . ', with the full troubleshooting conversation.',
         'canonical' => url('/tag/' . $tag['slug'] . ($page > 1 ? "?page=$page" : '')),
+        'robots' => tag_real_count((int)$tag['id']) === 0 ? 'noindex, follow' : null,
     ]);
 }
 
@@ -130,7 +134,7 @@ function page_about(): never
 function page_sitemap(): never
 {
     header('Content-Type: application/xml; charset=utf-8');
-    $rows = db()->query("SELECT id, slug, updated_at FROM fixes WHERE status = 'published' ORDER BY published_at DESC LIMIT 50000");
+    $rows = sitemap_fixes(); // test-data fixes are left out
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
     echo '<url><loc>' . e(url('/')) . "</loc><changefreq>daily</changefreq></url>\n";
@@ -138,8 +142,8 @@ function page_sitemap(): never
     foreach ($rows as $r) {
         echo '<url><loc>' . e(url(fix_url($r))) . '</loc><lastmod>' . date('Y-m-d', strtotime($r['updated_at'])) . "</lastmod></url>\n";
     }
-    foreach (all_tags_with_counts(5000) as $t) {
-        echo '<url><loc>' . e(url('/tag/' . $t['slug'])) . "</loc></url>\n";
+    foreach (sitemap_tags() as $slug) {
+        echo '<url><loc>' . e(url('/tag/' . $slug)) . "</loc></url>\n";
     }
     echo '</urlset>';
     exit;
@@ -149,6 +153,10 @@ function page_robots(): never
 {
     header('Content-Type: text/plain; charset=utf-8');
     echo "User-agent: *\n";
+    if (is_test_site()) {
+        echo "Disallow: /\n"; // staging site
+        exit;
+    }
     foreach (['/login', '/logout', '/submit', '/my', '/account', '/admin/', '/search', '/api/'] as $p) {
         echo "Disallow: $p\n";
     }
@@ -495,7 +503,7 @@ function page_admin_users(?string $error = null): never
     require_admin();
     csrf_token();
     $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
-        u.api_key_prefix, u.api_key_last_used_at,
+        u.api_key_prefix, u.api_key_last_used_at, u.is_test_account,
         (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
     render('admin_users', ['users' => $users, 'error' => $error], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
@@ -544,6 +552,11 @@ function do_admin_users(): never
             }
             $pdo->prepare('UPDATE users SET is_admin = 1 - is_admin WHERE id = ?')->execute([$uid]);
             flash('Admin rights updated.');
+            break;
+
+        case 'toggle_test':
+            $pdo->prepare('UPDATE users SET is_test_account = 1 - is_test_account WHERE id = ?')->execute([$uid]);
+            flash('Test-account setting updated.');
             break;
 
         case 'revoke_key':

@@ -223,3 +223,12 @@ th { background: var(--code-bg); }
 /* AI used */
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .ai-used::before { content: "✦ "; color: var(--accent); }
+
+/* test data */
+.badge-test { background: #eef0ff; border-color: #9aa3e8; color: #3b44a8; }
+.test-banner { background: #eef0ff; border: 1px dashed #9aa3e8; color: #3b44a8; border-radius: 8px; padding: 6px 12px; font-size: .9rem; margin: 10px 0 0; }
+@media (prefers-color-scheme: dark) { .badge-test, .test-banner { background: #1f2340; border-color: #4a52a0; color: #b8beff; } }
+
+/* staging banner */
+.env-banner { background: repeating-linear-gradient(45deg, #b4561f, #b4561f 12px, #c2652c 12px, #c2652c 24px); color: #fff;
+  text-align: center; font-size: .85rem; font-weight: 600; padding: 5px 16px; }

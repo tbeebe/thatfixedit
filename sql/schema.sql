@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     api_key_last_used_at DATETIME    NULL,
     api_default_status   ENUM('draft','published') NOT NULL DEFAULT 'draft',  -- what API submissions become
     is_admin       TINYINT(1)   NOT NULL DEFAULT 0,
+    is_test_account TINYINT(1)  NOT NULL DEFAULT 0,   -- fixes are test data: noindex, not in sitemap
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at  DATETIME     NULL,
     UNIQUE KEY uq_api_key_hash (api_key_hash)

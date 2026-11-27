@@ -6,6 +6,12 @@ function config(string $key, mixed $default = null): mixed
     return $GLOBALS['config'][$key] ?? $default;
 }
 
+/** True on a staging/test install (config 'environment' => 'test'). */
+function is_test_site(): bool
+{
+    return config('environment', 'production') === 'test';
+}
+
 function db(): PDO
 {
     static $pdo = null;

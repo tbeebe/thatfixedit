@@ -37,4 +37,7 @@ if (PHP_SAPI !== 'cli') {
     if ($https) {
         header('Strict-Transport-Security: max-age=31536000');
     }
+    if (is_test_site()) {
+        header('X-Robots-Tag: noindex, nofollow'); // staging: never index anything
+    }
 }

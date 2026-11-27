@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.status, f.published_at, f.updated_at, f.user_id, u.display_name AS author';
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.status, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
 
 function fix_url(array $f): string
 {
@@ -10,7 +10,7 @@ function fix_url(array $f): string
 
 function find_fix(int $id): ?array
 {
-    $st = db()->prepare('SELECT f.*, u.display_name AS author FROM fixes f LEFT JOIN users u ON u.id = f.user_id WHERE f.id = ?');
+    $st = db()->prepare('SELECT f.*, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test FROM fixes f LEFT JOIN users u ON u.id = f.user_id WHERE f.id = ?');
     $st->execute([$id]);
     return $st->fetch() ?: null;
 }
@@ -293,4 +293,30 @@ function normalize_ai_used(?string $s): ?string
 function ai_label(?string $aiUsed): string
 {
     return ($aiUsed !== null && $aiUsed !== '') ? $aiUsed : 'AI';
+}
+
+/* ---------- test data ---------- */
+
+/** Published fixes that are NOT test data (for the sitemap). */
+function sitemap_fixes(): array
+{
+    return db()->query("SELECT f.id, f.slug, f.updated_at FROM fixes f LEFT JOIN users u ON u.id = f.user_id
+        WHERE f.status = 'published' AND COALESCE(u.is_test_account, 0) = 0 ORDER BY f.published_at DESC LIMIT 50000")->fetchAll();
+}
+
+/** Tags with at least one published, non-test fix (for the sitemap). */
+function sitemap_tags(): array
+{
+    return db()->query("SELECT DISTINCT t.slug FROM tags t JOIN fix_tags ft ON ft.tag_id = t.id
+        JOIN fixes f ON f.id = ft.fix_id AND f.status = 'published' LEFT JOIN users u ON u.id = f.user_id
+        WHERE COALESCE(u.is_test_account, 0) = 0 ORDER BY t.slug")->fetchAll(PDO::FETCH_COLUMN);
+}
+
+/** Number of published, non-test fixes on a tag (0 = tag page is test-only, so noindex it). */
+function tag_real_count(int $tagId): int
+{
+    $st = db()->prepare("SELECT COUNT(*) FROM fix_tags ft JOIN fixes f ON f.id = ft.fix_id AND f.status = 'published'
+        LEFT JOIN users u ON u.id = f.user_id WHERE ft.tag_id = ? AND COALESCE(u.is_test_account, 0) = 0");
+    $st->execute([$tagId]);
+    return (int)$st->fetchColumn();
 }

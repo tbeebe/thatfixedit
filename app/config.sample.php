@@ -5,6 +5,10 @@ return [
     'tagline'   => 'Real technical fixes, worked out with AI, shared for everyone.',
     'base_url'  => 'https://thatfixedit.info',   // no trailing slash
 
+    // 'production' or 'test'. 'test' = staging: every page noindex, robots.txt
+    // disallows everything, and a "Test site" banner is shown.
+    'environment' => 'production',
+
     'db' => [
         'host'    => 'localhost',
         'socket'  => '',            // e.g. /run/mysqld/mysqld.sock (overrides host if set)

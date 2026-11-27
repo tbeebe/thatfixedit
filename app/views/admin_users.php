@@ -11,7 +11,7 @@
     <tr>
       <td><?= e($u['username']) ?></td>
       <td><?= e($u['display_name']) ?></td>
-      <td><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?></td>
+      <td><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?><?= $u['is_test_account'] ? ' <span class="badge badge-test">Test account</span>' : '' ?></td>
       <td><?= (int)$u['fix_count'] ?></td>
       <td><?= e($u['last_login_at'] ? fmt_date($u['last_login_at']) : 'never') ?></td>
       <td>
@@ -36,6 +36,10 @@
           <form method="post" action="/admin/users" class="inline">
             <?= csrf_field() ?><input type="hidden" name="action" value="toggle_admin"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
             <button class="linklike"><?= $u['is_admin'] ? 'Remove admin' : 'Make admin' ?></button>
+          </form>
+          <form method="post" action="/admin/users" class="inline">
+            <?= csrf_field() ?><input type="hidden" name="action" value="toggle_test"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+            <button class="linklike" title="Test accounts' fixes are labelled test data, noindexed and left out of the sitemap"><?= $u['is_test_account'] ? 'Unmark test' : 'Mark as test' ?></button>
           </form>
           <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Delete user <?= e($u['username']) ?>? Their published fixes stay up.">
             <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">

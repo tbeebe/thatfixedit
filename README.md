@@ -23,6 +23,18 @@ Plain PHP 8 + MariaDB + Apache. No framework, no build step.
    ```
    Add more contributors from `/admin/users`.
 
+## Staging / test install
+
+Set `'environment' => 'test'` in that install's `app/config.php` (with its own database and `base_url`). Every page is then marked noindex, robots.txt disallows everything, and a "Test site" banner is shown. Deploy by pulling the repo, keeping the install's own `app/config.php`.
+
+## Test data
+
+
+```sh
+```
+
+Clean up by deleting that account's fixes.
+
 ## Upgrading an existing install
 
 Apply any new files in `sql/migrations/` in order (they are safe to re-run):
@@ -30,6 +42,7 @@ Apply any new files in `sql/migrations/` in order (they are safe to re-run):
 mariadb -u <user> -p <database> < sql/migrations/001_api_keys.sql
 mariadb -u <user> -p <database> < sql/migrations/002_api_default_status.sql
 mariadb -u <user> -p <database> < sql/migrations/003_ai_used.sql
+mariadb -u <user> -p <database> < sql/migrations/004_test_accounts.sql
 ```
 
 ## API

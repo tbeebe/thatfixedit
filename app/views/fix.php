@@ -13,6 +13,7 @@
         </div>
       </div>
     <?php endif; ?>
+    <?php if ($fix['is_test']): ?><p class="test-banner">Test data. This page is sample content for testing the site and is hidden from search engines.</p><?php endif; ?>
     <h1><?= e($fix['title']) ?></h1>
     <p class="meta">
       <?php foreach ($fix['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
