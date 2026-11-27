@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS fixes (
     slug          VARCHAR(100) NOT NULL,
     title         VARCHAR(200) NOT NULL,
     summary       TEXT         NOT NULL,           -- "The Fix" (markdown)
+    ai_used       VARCHAR(60)  NULL,               -- AI tool used, per fix ("Claude", "ChatGPT"...); NULL = unspecified
     body_text     MEDIUMTEXT   NOT NULL,           -- all message text, for full-text search
     status        ENUM('draft','published') NOT NULL DEFAULT 'draft',
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -16,6 +16,7 @@
     <h1><?= e($fix['title']) ?></h1>
     <p class="meta">
       <?php foreach ($fix['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
+      <?php if (!empty($fix['ai_used'])): ?><span class="ai-used">Solved with <?= e($fix['ai_used']) ?></span><?php endif; ?>
       <span>Shared by <?= e($fix['author'] ?? 'Former contributor') ?></span>
       <?php if ($fix['published_at']): ?><span><time datetime="<?= e(iso_date($fix['published_at'])) ?>"><?= e(fmt_date($fix['published_at'])) ?></time></span><?php endif; ?>
       <?php if ($fix['published_at'] && strtotime($fix['updated_at']) - strtotime($fix['published_at']) > 86400): ?>
@@ -40,10 +41,10 @@
 
   <section class="conversation" aria-labelledby="conv-h">
     <h2 id="conv-h">The full conversation</h2>
-    <p class="conv-note">The original back-and-forth with Claude that led to the fix above.</p>
+    <p class="conv-note">The original back-and-forth with <?= e(empty($fix['ai_used']) ? 'an AI assistant' : $fix['ai_used']) ?> that led to the fix above.</p>
     <?php foreach ($messages as $i => $m): ?>
       <div class="turn turn-<?= $m['role'] === 'assistant' ? 'claude' : 'user' ?>" id="turn-<?= $i + 1 ?>">
-        <div class="turn-who"><?= $m['role'] === 'assistant' ? 'Claude' : 'Question' ?></div>
+        <div class="turn-who"><?= $m['role'] === 'assistant' ? e(ai_label($fix['ai_used'])) : 'Question' ?></div>
         <div class="turn-body prose"><?= md($m['content']) ?></div>
       </div>
     <?php endforeach; ?>

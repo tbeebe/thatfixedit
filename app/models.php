@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.status, f.published_at, f.updated_at, f.user_id, u.display_name AS author';
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.status, f.published_at, f.updated_at, f.user_id, u.display_name AS author';
 
 function fix_url(array $f): string
 {
@@ -156,14 +156,14 @@ function save_fix(?int $id, int $userId, array $data): int
         $publish = $data['status'] === 'published';
 
         if ($id === null) {
-            $st = $pdo->prepare('INSERT INTO fixes (user_id, slug, title, summary, body_text, status, published_at)
-                VALUES (?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
-            $st->execute([$userId, $slug, $data['title'], $data['summary'], $bodyText, $data['status']]);
+            $st = $pdo->prepare('INSERT INTO fixes (user_id, slug, title, summary, ai_used, body_text, status, published_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
+            $st->execute([$userId, $slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $bodyText, $data['status']]);
             $id = (int)$pdo->lastInsertId();
         } else {
-            $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, body_text = ?, status = ?,
+            $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, ai_used = ?, body_text = ?, status = ?,
                 published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?');
-            $st->execute([$slug, $data['title'], $data['summary'], $bodyText, $data['status'], $id]);
+            $st->execute([$slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $bodyText, $data['status'], $id]);
             $pdo->prepare('DELETE FROM messages WHERE fix_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM fix_tags WHERE fix_id = ?')->execute([$id]);
         }
@@ -267,4 +267,30 @@ function count_user_drafts(int $userId): int
     $st = db()->prepare("SELECT COUNT(*) FROM fixes WHERE user_id = ? AND status = 'draft'");
     $st->execute([$userId]);
     return (int)$st->fetchColumn();
+}
+
+/* ---------- AI used ---------- */
+
+/** Suggestions for the editor; anything else (e.g. "Claude Opus 4.5") is accepted as typed. */
+const AI_SUGGESTIONS = ['Claude', 'ChatGPT', 'Gemini', 'Microsoft Copilot', 'GitHub Copilot', 'Grok', 'Perplexity', 'Meta AI', 'Mistral', 'DeepSeek', 'Llama', 'Qwen'];
+
+/** Trim/collapse; canonical casing for well-known names ("chatgpt" -> "ChatGPT"); null when empty. */
+function normalize_ai_used(?string $s): ?string
+{
+    $s = trim(preg_replace('/\s+/u', ' ', (string)$s) ?? '');
+    if ($s === '') {
+        return null;
+    }
+    foreach (AI_SUGGESTIONS as $known) {
+        if (strcasecmp($s, $known) === 0) {
+            return $known;
+        }
+    }
+    return $s;
+}
+
+/** Label for the AI's replies on a fix page. */
+function ai_label(?string $aiUsed): string
+{
+    return ($aiUsed !== null && $aiUsed !== '') ? $aiUsed : 'AI';
 }

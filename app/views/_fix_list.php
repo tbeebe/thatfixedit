@@ -7,6 +7,7 @@
     <p class="fix-item-summary"><?= e(truncate(plain_text($f['summary']), 220)) ?></p>
     <p class="meta">
       <?php foreach ($f['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
+      <?php if (!empty($f['ai_used'])): ?><span class="ai-used"><?= e($f['ai_used']) ?></span><?php endif; ?>
       <span><?= e(fmt_date($f['published_at'] ?? $f['updated_at'])) ?></span>
     </p>
   </li>

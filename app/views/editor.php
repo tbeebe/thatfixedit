@@ -34,20 +34,26 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <textarea name="summary" rows="7" required placeholder="Use chvirprt to change the attachment type, then restart the queue:&#10;&#10;```&#10;chvirprt -q myqueue -d myqueue_dev -a ...&#10;```"><?= e($form['summary']) ?></textarea>
   </label>
 
-  <label>Tags <small>— comma separated, up to 10</small>
-    <input name="tags" value="<?= e($form['tags']) ?>" placeholder="AIX, printing, AIX 7.2">
-  </label>
+  <div class="form-row">
+    <label>Tags <small>— comma separated, up to 10</small>
+      <input name="tags" value="<?= e($form['tags']) ?>" placeholder="AIX, printing, AIX 7.2">
+    </label>
+    <label>AI used <small>— pick or type, e.g. “Claude Opus 4.5”</small>
+      <input name="ai_used" value="<?= e($form['ai_used'] ?? '') ?>" maxlength="60" list="ai-suggestions" placeholder="Claude" autocomplete="off">
+      <datalist id="ai-suggestions"><?php foreach (AI_SUGGESTIONS as $ai): ?><option value="<?= e($ai) ?>"><?php endforeach; ?></datalist>
+    </label>
+  </div>
 
   <fieldset class="turns">
     <legend>Conversation</legend>
-    <p class="muted">One box per message, in order. Paste Claude's replies as-is: Markdown, code blocks, lists and tables are kept. Empty boxes are ignored.</p>
+    <p class="muted">One box per message, in order. Paste the AI's replies as-is: Markdown, code blocks, lists and tables are kept. Empty boxes are ignored.</p>
     <div id="turns">
       <?php foreach ($form['messages'] as $m): ?>
       <div class="turn-edit">
         <div class="turn-edit-bar">
           <select name="role[]" aria-label="Who said this">
             <option value="user" <?= $m['role'] === 'user' ? 'selected' : '' ?>>Question / me</option>
-            <option value="assistant" <?= $m['role'] === 'assistant' ? 'selected' : '' ?>>Claude</option>
+            <option value="assistant" <?= $m['role'] === 'assistant' ? 'selected' : '' ?>>AI reply</option>
           </select>
           <span class="turn-tools">
             <button type="button" class="linklike js-up" title="Move up">↑</button>
@@ -61,7 +67,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     </div>
     <p class="turn-add">
       <button type="button" class="btn btn-ghost btn-small" id="add-user">+ My message</button>
-      <button type="button" class="btn btn-ghost btn-small" id="add-claude">+ Claude's reply</button>
+      <button type="button" class="btn btn-ghost btn-small" id="add-claude">+ AI reply</button>
     </p>
   </fieldset>
 

@@ -219,3 +219,7 @@ th { background: var(--code-bg); }
   box-shadow: 0 0 0 2px var(--surface); animation: nav-badge-pop .5s ease-out 1; }
 @keyframes nav-badge-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .nav-badge { animation: none; } }
+
+/* AI used */
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.ai-used::before { content: "✦ "; color: var(--accent); }

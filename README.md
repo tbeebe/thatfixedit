@@ -1,6 +1,6 @@
 # That Fixed It
 
-Source for [thatfixedit.info](https://thatfixedit.info): a searchable, public library of technical fixes, each worked out in a conversation with Claude and shared by the person who asked.
+Source for [thatfixedit.info](https://thatfixedit.info): a searchable, public library of technical fixes, each worked out in a conversation with Claude or another AI assistant and shared by the person who asked. Each fix records which AI was used.
 
 Plain PHP 8 + MariaDB + Apache. No framework, no build step.
 
@@ -29,6 +29,7 @@ Apply any new files in `sql/migrations/` in order (they are safe to re-run):
 ```sh
 mariadb -u <user> -p <database> < sql/migrations/001_api_keys.sql
 mariadb -u <user> -p <database> < sql/migrations/002_api_default_status.sql
+mariadb -u <user> -p <database> < sql/migrations/003_ai_used.sql
 ```
 
 ## API
@@ -39,10 +40,10 @@ Contributors can submit fixes programmatically (e.g. from a Claude skill) with a
 curl -X POST https://thatfixedit.info/api/fixes \
   -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"title": "...", "summary": "...", "tags": ["..."], "messages": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]}'
+  -d '{"title": "...", "summary": "...", "tags": ["..."], "ai_used": "Claude", "messages": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]}'
 ```
 
-The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page).
+The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page). `ai_used` is set **per fix**, so one contributor can feed the site from several AI tools.
 
 **Full reference for client developers: [docs/API.md](docs/API.md)**. It covers authentication, every field, the draft/publish rules, the private-info scan, errors, limits, formatting, and examples in curl, Python and Node.
 

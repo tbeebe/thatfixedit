@@ -4,7 +4,7 @@
   <p class="muted">Logged in as <strong><?= e($u['username']) ?></strong> (shown publicly as “<?= e($u['display_name']) ?>”).</p>
 
   <h2 id="api-key">API key</h2>
-  <p class="muted">Lets tools and scripts (like a Claude skill) post fixes as you. Keep it private, like a password.</p>
+  <p class="muted">Lets tools and scripts (like a Claude skill or other AI integration) post fixes as you. Keep it private, like a password.</p>
 
   <?php if ($newKey): ?>
     <div class="key-reveal" role="alert">

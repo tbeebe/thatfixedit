@@ -1,6 +1,6 @@
 # That Fixed It: API reference
 
-This API lets tools submit troubleshooting conversations to [thatfixedit.info](https://thatfixedit.info) on behalf of a contributor. Examples of such tools: Claude skills, scripts, browser extensions, chat exporters.
+This API lets tools submit troubleshooting conversations to [thatfixedit.info](https://thatfixedit.info) on behalf of a contributor. Examples of such tools: Claude skills, ChatGPT actions, scripts, browser extensions, chat exporters. The conversation can come from **any AI assistant**; each submission says which one (see [`ai_used`](#ai-used)).
 
 Each submission becomes a public page with a short **"The fix"** summary at the top and the full conversation underneath. Search engines can find the page.
 
@@ -19,6 +19,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [GET /api/me](#get-apime)
    - [POST /api/fixes](#post-apifixes)
 4. [Draft vs. published](#4-draft-vs-published)
+   - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
 6. [Errors](#6-errors)
 7. [Limits](#7-limits)
@@ -135,6 +136,7 @@ Content-Type: application/json
   "title": "How do I change the driver used for an AIX 7.2 print queue?",
   "summary": "The driver belongs to the **virtual printer**, not the queue. Remove it with `rmvirprt` and recreate it with `mkvirprt -t <model>`, then restart the queue.",
   "tags": ["AIX", "printing", "AIX 7.2"],
+  "ai_used": "Claude",
   "messages": [
     {
       "role": "user",
@@ -159,8 +161,9 @@ Content-Type: application/json
 | `title` | string | **yes** | Max 200 characters. Phrase it as the question someone would type into a search engine. It becomes the page title and URL slug. Whitespace is collapsed. |
 | `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. |
 | `messages` | array | **yes** | The conversation in order. Must contain at least two non-empty messages after empty ones are removed. In practice, at least one question and one answer. |
-| `messages[].role` | string | **yes** | `"user"` for the person asking, `"assistant"` for Claude. `"claude"` is accepted as an alias for `"assistant"`. **Any other value is treated as `"user"`.** |
+| `messages[].role` | string | **yes** | `"user"` for the person asking, `"assistant"` for the AI. `"claude"` is accepted as an alias for `"assistant"`. **Any other value is treated as `"user"`.** Put the AI's name in `ai_used`, not in `role`. |
 | `messages[].content` | string (Markdown) | **yes** | The message text. Messages that are empty or whitespace-only are silently dropped. |
+| `ai_used` | string | no (recommended) | Which AI the conversation was with, **set per fix**, e.g. `"Claude"`, `"ChatGPT"`, `"Gemini 2.5 Pro"`. Max 60 characters. Shown on the page and used to label the AI's replies. Omitted or empty means unspecified, shown as "AI". See [AI used](#ai-used). |
 | `tags` | array of strings, or a comma-separated string | no | Topics such as `["AIX", "printing"]`. Max 10 tags, each up to 50 characters. Duplicates (case-insensitive) are merged. Tags become browsable pages (`/tag/aix`). |
 | `status` | `"draft"` \| `"published"` | no | What you'd like to happen. The user's account setting can override it. See [section 4](#4-draft-vs-published). Any other value returns `422`. |
 | `ack_sensitive` | boolean | no | Default `false`. Set `true` to publish even if the private-info scan finds something. Only send this after a human has confirmed the content is safe. See [section 5](#5-private-information-scan). |
@@ -183,6 +186,7 @@ Content-Type: application/json; charset=utf-8
   "url": "https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue",
   "edit_url": "https://thatfixedit.info/fix/12/edit",
   "status": "draft",
+  "ai_used": "Claude",
   "message": "Saved as draft: https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue. Your account saves API submissions as drafts. Review and publish it on the site.",
   "draft_reason": "Your account saves API submissions as drafts. Review and publish it on the site.",
   "warnings": []
@@ -195,6 +199,7 @@ Content-Type: application/json; charset=utf-8
 | `url` | string | The page's permanent public URL. For a draft, this URL only works for the owner (and admins) while logged in, until it's published. |
 | `edit_url` | string | Where the user can review, edit and publish it (login required) |
 | `status` | `"draft"` \| `"published"` | What the fix **actually** became. Always check this; don't assume your requested `status` was honoured. |
+| `ai_used` | string \| null | The AI name as stored (well-known names get canonical casing, e.g. `"chatgpt"` → `"ChatGPT"`), or `null` if not given |
 | `message` | string | One human-readable sentence, suitable to show the user as-is |
 | `draft_reason` | string \| null | Why it was saved as a draft; `null` when published |
 | `warnings` | array of strings | Possible private information that was found, e.g. `"IPv4 address: 10.1.2.3"`. Can be non-empty even when published (with `ack_sensitive`). |
@@ -225,6 +230,18 @@ Key points:
 - **The "draft" setting always wins.** A client can't skip the user's chosen review step.
 - **The simplest correct client leaves out `status`** and lets the user's setting decide.
 - Call `GET /api/me` and read `default_status` if you want to tell the user beforehand what will happen.
+
+<a id="ai-used"></a>
+### AI used (per fix)
+
+`ai_used` belongs to **each submission, not to the account**. One contributor may feed the site from several tools, for example a Claude skill, a ChatGPT action and a script that exports Gemini chats, all with the same API key. Each integration should send the name of the AI *that conversation* was with.
+
+- **Send it on every request.** Integrations should hard-code their own value, e.g. a Claude skill sends `"Claude"` and a ChatGPT exporter sends `"ChatGPT"`.
+- **Free text, max 60 characters.** Use the product name; add the model if it helps readers judge the answer (`"Claude Opus 4.5"`, `"GPT-5"`). Don't include version noise like build numbers or dates.
+- **Canonical casing.** These names are matched case-insensitively and stored in their canonical form: `Claude`, `ChatGPT`, `Gemini`, `Microsoft Copilot`, `GitHub Copilot`, `Grok`, `Perplexity`, `Meta AI`, `Mistral`, `DeepSeek`, `Llama`, `Qwen`. Anything else is stored as sent (whitespace collapsed).
+- **Where it shows up.** "Solved with *X*" in the page header and in listings; the AI's replies in the conversation are labelled *X*. If omitted, the replies are labelled "AI".
+- **Mixed conversations.** If one conversation genuinely involved more than one AI, name them all, e.g. `"Claude + ChatGPT"`.
+- Contributors can change it later in the site's editor.
 
 ---
 
@@ -364,6 +381,7 @@ result = submit_fix({
     "title": "How do I change the driver used for an AIX 7.2 print queue?",
     "summary": "Recreate the virtual printer with `mkvirprt -t <model>`.",
     "tags": ["AIX", "printing"],
+    "ai_used": "Claude",
     "messages": [
         {"role": "user", "content": "How do I change the driver...?"},
         {"role": "assistant", "content": "On AIX 7.2 the driver is tied to the virtual printer..."},
@@ -388,6 +406,7 @@ const res = await fetch("https://thatfixedit.info/api/fixes", {
     title: "How do I change the driver used for an AIX 7.2 print queue?",
     summary: "Recreate the virtual printer with `mkvirprt -t <model>`.",
     tags: ["AIX", "printing"],
+    ai_used: "ChatGPT",
     messages: [
       { role: "user", content: "How do I change the driver...?" },
       { role: "assistant", content: "On AIX 7.2 the driver is tied to the virtual printer..." },
@@ -408,6 +427,7 @@ console.log(data.message);
 - a **title** phrased as the searchable question, with versions and product names ("…on AIX 7.2", "…in Postfix 3.8");
 - a **summary** that a reader in a hurry can act on: the actual fix, the key command, and any gotcha;
 - **tags** for the OS/product/area;
+- **`ai_used`** naming the AI the conversation was with;
 - only the conversation turns that matter. Leave out unrelated tangents, but keep the dead ends that explain *why* the fix works.
 
 **Only submit fixes that worked.** The site's value is that every page is a confirmed solution. If the user didn't confirm that it worked, ask before submitting.

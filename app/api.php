@@ -82,6 +82,7 @@ function api_me(): never
  *   "title": "How do I ...?",
  *   "summary": "What fixed it (markdown)",
  *   "tags": ["AIX", "printing"]          // or "AIX, printing"
+ *   "ai_used": "Claude",                 // optional, per fix: which AI the conversation was with
  *   "status": "draft" | "published",     // optional; see below
  *   "ack_sensitive": false,              // true = publish even if the private-info scan finds something
  *   "messages": [ {"role": "user"|"assistant", "content": "..."}, ... ]
@@ -110,6 +111,7 @@ function api_create_fix(): never
         'title'   => trim(preg_replace('/\s+/u', ' ', (string)($in['title'] ?? '')) ?? ''),
         'summary' => trim(str_replace("\r\n", "\n", (string)($in['summary'] ?? ''))),
         'tags'    => is_array($tags) ? implode(',', array_map('strval', $tags)) : (string)$tags,
+        'ai_used' => normalize_ai_used(is_scalar($in['ai_used'] ?? null) ? (string)$in['ai_used'] : null),
         'status'  => 'draft', // decided below
         'messages' => [],
     ];
@@ -158,6 +160,7 @@ function api_create_fix(): never
         'url' => $fixUrl,
         'edit_url' => url('/fix/' . $id . '/edit'),
         'status' => $fix['status'],
+        'ai_used' => $fix['ai_used'],
         'message' => $fix['status'] === 'published' ? "Published: $fixUrl" : "Saved as draft: $fixUrl. $reason",
         'draft_reason' => $reason,
         'warnings' => $warnings,

@@ -2,7 +2,7 @@
 // Copy to app/config.php and fill in. app/ is blocked from the web by .htaccess.
 return [
     'site_name' => 'That Fixed It',
-    'tagline'   => 'Real technical fixes, worked out with Claude, shared for everyone.',
+    'tagline'   => 'Real technical fixes, worked out with AI, shared for everyone.',
     'base_url'  => 'https://thatfixedit.info',   // no trailing slash
 
     'db' => [

@@ -2,7 +2,7 @@
 <?php if ($page === 1): ?>
 <section class="hero">
   <h1>Real fixes for real technical problems.</h1>
-  <p class="lead">Each answer here was worked out in a conversation with Claude and confirmed to work by the person who asked. Read the fix, or the whole troubleshooting conversation.</p>
+  <p class="lead">Each answer here was worked out in a conversation with Claude or another AI assistant, and confirmed to work by the person who asked. Read the fix, or the whole troubleshooting conversation.</p>
   <form class="big-search" action="/search" method="get" role="search">
     <label class="sr-only" for="bq">Search fixes</label>
     <input id="bq" type="search" name="q" placeholder="e.g. change driver on AIX print queue" required>

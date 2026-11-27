@@ -237,7 +237,7 @@ function do_logout(): never
 function empty_fix_form(): array
 {
     return [
-        'title' => '', 'summary' => '', 'tags' => '', 'status' => 'published',
+        'title' => '', 'summary' => '', 'tags' => '', 'ai_used' => null, 'status' => 'published',
         'messages' => [['role' => 'user', 'content' => ''], ['role' => 'assistant', 'content' => '']],
     ];
 }
@@ -249,6 +249,7 @@ function read_fix_form(): array
         'title'   => trim(preg_replace('/\s+/u', ' ', (string)($_POST['title'] ?? '')) ?? ''),
         'summary' => trim(str_replace("\r\n", "\n", (string)($_POST['summary'] ?? ''))),
         'tags'    => trim((string)($_POST['tags'] ?? '')),
+        'ai_used' => normalize_ai_used($_POST['ai_used'] ?? null),
         'status'  => ($_POST['status'] ?? '') === 'draft' ? 'draft' : 'published',
         'messages' => [],
     ];
@@ -275,6 +276,9 @@ function validate_fix_data(array $data): array
         $errors[] = 'Give it a title — ideally the question as someone would search for it.';
     } elseif (strlen($data['title']) > 200) {
         $errors[] = 'Title is too long (200 characters max).';
+    }
+    if (strlen((string)($data['ai_used'] ?? '')) > 60) {
+        $errors[] = '"AI used" is too long (60 characters max).';
     }
     if ($data['summary'] === '') {
         $errors[] = '"The Fix" summary is required — it\'s what readers (and Google) see first.';
@@ -357,6 +361,7 @@ function page_edit(string $id): never
         'title' => $fix['title'],
         'summary' => $fix['summary'],
         'tags' => implode(', ', array_column($tags, 'name')),
+        'ai_used' => $fix['ai_used'],
         'status' => $fix['status'],
         'messages' => fix_messages((int)$fix['id']),
     ], [], [], $fix);
@@ -380,6 +385,7 @@ function do_set_status(string $id): never
         $data = [
             'title' => $fix['title'],
             'summary' => $fix['summary'],
+            'ai_used' => $fix['ai_used'],
             'messages' => fix_messages((int)$fix['id']),
         ];
         // Same private-info gate as the editor: if anything is flagged, show it in the editor.
