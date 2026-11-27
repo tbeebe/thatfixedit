@@ -1,0 +1,92 @@
+<?php /** @var array $rows @var bool $history @var array $terms @var ?string $error @var array $builtin */ ?>
+<h1>Review</h1>
+<p class="muted">Submissions caught by the hate-speech filter. <strong>Blocked</strong> ones were refused (only logged here). <strong>Held</strong> ones were saved as hidden drafts and need your decision. Profanity is never flagged.</p>
+<?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
+
+<p class="tabs">
+  <?php if ($history): ?><a href="/admin/review">Open</a> · <strong>History</strong><?php else: ?><strong>Open (<?= count($rows) ?>)</strong> · <a href="/admin/review?view=history">History</a><?php endif; ?>
+</p>
+
+<?php if (!$rows): ?>
+  <p class="empty"><?= $history ? 'Nothing reviewed yet.' : 'Nothing to review.' ?></p>
+<?php else: ?>
+  <ul class="review-list">
+  <?php foreach ($rows as $r): ?>
+    <li class="review-item review-<?= e($r['kind']) ?>">
+      <div class="review-head">
+        <span class="badge <?= $r['kind'] === 'blocked' ? 'badge-blocked' : 'badge-held' ?>"><?= $r['kind'] === 'blocked' ? 'Blocked' : 'Held' ?></span>
+        <?php if ($r['fix_id'] && $r['slug']): ?>
+          <a href="<?= e(fix_url(['id' => $r['fix_id'], 'slug' => $r['slug']])) ?>"><strong><?= e($r['title'] ?: '(untitled)') ?></strong></a>
+        <?php else: ?>
+          <strong><?= e($r['title'] ?: '(untitled)') ?></strong><?php if ($r['kind'] === 'blocked'): ?> <span class="muted">(not saved)</span><?php endif; ?>
+        <?php endif; ?>
+      </div>
+      <p class="meta">
+        <span>by <?= e($r['display_name'] ?? 'deleted user') ?><?php if ($r['username']): ?> (<?= e($r['username']) ?>)<?php endif; ?></span>
+        <span>via <?= $r['source'] === 'api' ? 'API' : 'website' ?></span>
+        <span><?= e(fmt_date($r['last_seen_at'])) ?></span>
+        <?php if ($r['attempts'] > 1): ?><span class="badge"><?= (int)$r['attempts'] ?> attempts</span><?php endif; ?>
+        <?php if ($r['kind'] === 'held'): ?><span>author wanted: <?= $r['requested_status'] === 'published' ? 'publish' : 'draft' ?></span><?php endif; ?>
+        <?php if ($history): ?><span><?= e(ucfirst($r['status'])) ?><?= $r['resolved_by_name'] ? ' by ' . e($r['resolved_by_name']) : ' (author edited it)' ?></span><?php endif; ?>
+      </p>
+      <p>Flagged: <?php foreach (array_map('trim', explode(',', $r['terms'])) as $t): ?><code class="flag-term"><?= e(mod_mask($t)) ?></code> <?php endforeach; ?></p>
+      <details>
+        <summary>Show context (contains the flagged words)</summary>
+        <ul class="excerpts">
+          <?php foreach ($r['excerpts'] as $x): ?><li><span class="muted"><?= e($x['where']) ?>:</span> <?= e($x['text']) ?></li><?php endforeach; ?>
+        </ul>
+      </details>
+      <?php if (!$history): ?>
+        <div class="review-actions">
+          <?php if ($r['kind'] === 'held' && $r['fix_id']): ?>
+            <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="approve">
+              <button class="btn btn-small">Approve<?= $r['requested_status'] === 'published' ? ' &amp; publish' : '' ?></button></form>
+            <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="reject">
+              <button class="btn btn-small btn-ghost">Reject (keep hidden)</button></form>
+            <form method="post" action="/admin/review" class="inline js-confirm" data-confirm="Delete this fix permanently?"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="delete_fix">
+              <button class="linklike danger">Delete fix</button></form>
+          <?php else: ?>
+            <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="dismiss">
+              <button class="btn btn-small btn-ghost">Mark reviewed</button></form>
+          <?php endif; ?>
+          <?php if ($r['username']): ?><a href="/admin/users">Manage user</a><?php endif; ?>
+        </div>
+      <?php endif; ?>
+    </li>
+  <?php endforeach; ?>
+  </ul>
+<?php endif; ?>
+
+<h2 id="terms">Filter terms</h2>
+<p class="muted">Built in: <?= $builtin['block'] ?> blocked terms, <?= $builtin['review'] ?> held-for-review terms and <?= $builtin['allow'] ?> allowed phrases (in <code>app/moderation.php</code>). Add your own below. Matching ignores case, accents, leetspeak (n1gg3r), repeated letters and separators (n.i.g.g.e.r), and covers plurals.</p>
+<ul class="muted small-list">
+  <li><strong>Block</strong>: submission is refused and logged here.</li>
+  <li><strong>Review</strong>: saved but held as a draft until an admin approves it. Use this for words with innocent meanings too.</li>
+  <li><strong>Allow</strong>: a phrase that is never flagged, to fix false positives (e.g. "chink in the armor").</li>
+</ul>
+<form method="post" action="/admin/review" class="inline-form term-form">
+  <?= csrf_field() ?><input type="hidden" name="action" value="add_term">
+  <label class="sr-only" for="term">Term</label><input id="term" name="term" maxlength="100" required placeholder="word or phrase">
+  <label class="sr-only" for="tier">List</label>
+  <select id="tier" name="tier"><option value="block">Block</option><option value="review">Review</option><option value="allow">Allow</option></select>
+  <button class="btn btn-small">Add</button>
+</form>
+<?php if ($terms): ?>
+  <div class="table-wrap">
+  <table class="admin-table">
+    <thead><tr><th>Term</th><th>List</th><th>Added</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($terms as $t): ?>
+      <tr>
+        <td><details><summary><code><?= e(mod_mask($t['term'])) ?></code></summary><code><?= e($t['term']) ?></code></details></td>
+        <td><?= e(ucfirst($t['tier'])) ?></td>
+        <td><?= e(fmt_date($t['created_at'])) ?><?= $t['username'] ? ' by ' . e($t['username']) : '' ?></td>
+        <td><form method="post" action="/admin/review" class="inline js-confirm" data-confirm="Remove this term?"><?= csrf_field() ?><input type="hidden" name="action" value="delete_term"><input type="hidden" name="term_id" value="<?= (int)$t['id'] ?>"><button class="linklike danger">Remove</button></form></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+<?php else: ?>
+  <p class="muted">No custom terms yet.</p>
+<?php endif; ?>

@@ -349,14 +349,34 @@ function handle_fix_post(?array $fix): never
     check_csrf();
     [$data, $errors] = read_fix_form();
     $warnings = [];
-    if (!$errors && $data['status'] === 'published' && empty($_POST['ack_sensitive'])) {
+    $mod = ['action' => 'ok'];
+    if (!$errors) {
+        $mod = mod_check($data, (int)$user['id'], $fix, 'web');
+        if ($mod['action'] === 'block') {
+            $errors[] = 'This contains a slur or hate speech, which isn\'t allowed on ' . config('site_name')
+                . '. Swearing is fine; slurs aren\'t. Remove it and save again. Found: ' . implode('; ', mod_describe($mod['items'])) . '.';
+        }
+    }
+    if (!$errors && $mod['action'] === 'ok' && $data['status'] === 'published' && empty($_POST['ack_sensitive'])) {
         $warnings = fix_sensitive_scan($data);
     }
     if ($errors || $warnings) {
         editor($data, $errors, $warnings, $fix);
     }
+    $requested = $data['status'];
+    if ($mod['action'] === 'hold') {
+        $data['status'] = 'draft';
+    }
     $id = save_fix($fix ? (int)$fix['id'] : null, (int)$user['id'], $data);
-    flash($data['status'] === 'published' ? 'Published! Thanks for sharing.' : 'Saved as a draft. Only you (and admins) can see it.');
+    if ($mod['action'] === 'hold') {
+        mod_hold($id, (int)($fix['user_id'] ?? $user['id']), $data, $mod['items'], 'web', $requested);
+        flash('Saved, but held for review: it contains a word that is often used as a slur ('
+            . implode('; ', mod_describe($mod['items'])) . '). If it\'s used innocently, there\'s nothing to do: an admin will approve it'
+            . ($requested === 'published' ? ' and it will go live.' : '.') . ' Otherwise, edit it to remove the word.');
+    } else {
+        mod_release_if_clean($id, $fix);
+        flash($data['status'] === 'published' ? 'Published! Thanks for sharing.' : 'Saved as a draft. Only you (and admins) can see it.');
+    }
     redirect(fix_url(find_fix($id)));
 }
 
@@ -414,6 +434,10 @@ function do_set_status(string $id): never
     // return=fix -> back to the fix page; otherwise a local path such as /my or /my?all=1
     $back = ($_POST['return'] ?? '') === 'fix' ? fix_url($fix) : safe_next($_POST['return'] ?? null);
 
+    if ($status === 'published' && $fix['moderation'] === 'held') {
+        flash('"' . $fix['title'] . '" is held for review by an admin and can\'t be published yet. Edit it to remove the flagged word, or wait for an admin to approve it.');
+        redirect($back);
+    }
     if ($status === 'published') {
         $data = [
             'title' => $fix['title'],
@@ -601,4 +625,108 @@ function do_admin_users(): never
             abort(400);
     }
     redirect('/admin/users');
+}
+
+/* ======================= moderation review ======================= */
+
+function page_admin_review(?string $error = null): never
+{
+    require_admin();
+    csrf_token();
+    $history = ($_GET['view'] ?? '') === 'history';
+    $rows = db()->query("SELECT mf.*, u.username, u.display_name, r.username AS resolved_by_name,
+            f.slug, f.status AS fix_status, f.moderation AS fix_moderation
+        FROM moderation_flags mf
+        LEFT JOIN users u ON u.id = mf.user_id
+        LEFT JOIN users r ON r.id = mf.resolved_by
+        LEFT JOIN fixes f ON f.id = mf.fix_id
+        WHERE mf.status " . ($history ? "<> 'open' ORDER BY mf.resolved_at DESC, mf.id DESC LIMIT 200" : "= 'open' ORDER BY mf.last_seen_at DESC"))->fetchAll();
+    foreach ($rows as &$r) {
+        $r['excerpts'] = json_decode($r['excerpts'], true) ?: [];
+    }
+    unset($r);
+    $terms = db()->query('SELECT mt.*, u.username FROM moderation_terms mt LEFT JOIN users u ON u.id = mt.created_by ORDER BY mt.tier, mt.term')->fetchAll();
+    render('admin_review', [
+        'rows' => $rows,
+        'history' => $history,
+        'terms' => $terms,
+        'error' => $error,
+        'builtin' => ['block' => count(MOD_BLOCK_TERMS), 'review' => count(MOD_REVIEW_TERMS), 'allow' => count(MOD_ALLOW_PHRASES)],
+    ], ['title' => 'Review', 'robots' => 'noindex']);
+}
+
+function do_admin_review(): never
+{
+    $me = require_admin();
+    check_csrf();
+    $pdo = db();
+    $action = (string)($_POST['action'] ?? '');
+
+    if ($action === 'add_term' || $action === 'delete_term') {
+        if ($action === 'add_term') {
+            $term = strtolower(trim(preg_replace('/\s+/', ' ', (string)($_POST['term'] ?? '')) ?? ''));
+            $tier = (string)($_POST['tier'] ?? '');
+            if (!in_array($tier, ['block', 'review', 'allow'], true)) {
+                page_admin_review('Choose block, review or allow.');
+            }
+            if (!preg_match('/^[a-z][a-z \'\-]{1,98}[a-z]$/', $term)) {
+                page_admin_review('Terms are 3–100 letters (spaces, hyphens and apostrophes allowed between letters).');
+            }
+            $pdo->prepare('INSERT INTO moderation_terms (term, tier, created_by) VALUES (?, ?, ?)
+                ON DUPLICATE KEY UPDATE tier = VALUES(tier), created_by = VALUES(created_by), created_at = NOW()')
+                ->execute([$term, $tier, $me['id']]);
+            flash('Added "' . mod_mask($term) . '" to the ' . $tier . ' list. It applies to new and edited submissions.');
+        } else {
+            $pdo->prepare('DELETE FROM moderation_terms WHERE id = ?')->execute([(int)($_POST['term_id'] ?? 0)]);
+            flash('Term removed.');
+        }
+        redirect('/admin/review#terms');
+    }
+
+    $st = $pdo->prepare("SELECT * FROM moderation_flags WHERE id = ? AND status = 'open'");
+    $st->execute([(int)($_POST['flag_id'] ?? 0)]);
+    $flag = $st->fetch();
+    if (!$flag) {
+        flash('That item was already handled.');
+        redirect('/admin/review');
+    }
+    $close = fn(string $status) => $pdo->prepare('UPDATE moderation_flags SET status = ?, resolved_at = NOW(), resolved_by = ? WHERE id = ?')
+        ->execute([$status, $me['id'], $flag['id']]);
+    $fix = $flag['fix_id'] ? find_fix((int)$flag['fix_id']) : null;
+
+    switch ($action) {
+        case 'approve': // held fix: lift the hold, publish if the author asked for that
+            if ($flag['kind'] !== 'held' || !$fix) {
+                break;
+            }
+            $publish = $flag['requested_status'] === 'published';
+            $pdo->prepare("UPDATE fixes SET moderation = 'approved', moderation_terms = ? WHERE id = ?")
+                ->execute([$fix['moderation_terms'] ?: $flag['terms'], $fix['id']]);
+            if ($publish) {
+                set_fix_status((int)$fix['id'], 'published');
+            }
+            $close('approved');
+            flash('Approved "' . $fix['title'] . '"' . ($publish ? ' and published it.' : '. It stays a draft until the author publishes it.'));
+            break;
+
+        case 'reject': // held fix: keep it hidden; the author can edit the word out
+            $close('rejected');
+            flash('Rejected. The fix stays hidden as a held draft; if the author edits the word out, the hold is lifted.');
+            break;
+
+        case 'delete_fix':
+            if ($fix) {
+                $pdo->prepare('DELETE FROM fixes WHERE id = ?')->execute([$fix['id']]);
+                $pdo->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
+            }
+            $close('rejected');
+            flash('Deleted the fix' . ($fix ? ' "' . $fix['title'] . '"' : '') . '.');
+            break;
+
+        case 'dismiss': // refused submission: nothing to do but acknowledge it
+            $close('dismissed');
+            flash('Marked as reviewed.');
+            break;
+    }
+    redirect('/admin/review');
 }

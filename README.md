@@ -39,7 +39,15 @@ mariadb -u <user> -p <database> < sql/migrations/001_api_keys.sql
 mariadb -u <user> -p <database> < sql/migrations/002_api_default_status.sql
 mariadb -u <user> -p <database> < sql/migrations/003_ai_used.sql
 mariadb -u <user> -p <database> < sql/migrations/004_test_accounts.sql
+mariadb -u <user> -p <database> < sql/migrations/005_moderation.sql
 ```
+
+## Moderation
+
+Submissions are checked against local slur lists in `app/moderation.php` (profanity is not filtered).
+*Block* terms refuse the submission; *review* terms save it as a held draft that an admin must approve.
+Admins see both under **Review** (`/admin/review`), where they can also add their own block, review
+or allow terms.
 
 ## API
 

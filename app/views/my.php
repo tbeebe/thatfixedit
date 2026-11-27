@@ -23,8 +23,13 @@ $returnTo = $all ? '/my?all=1' : '/my'; ?>
       <td><a href="<?= e(fix_url($f)) ?>"><?= e($f['title']) ?></a></td>
       <?php if ($all): ?><td><?= e($f['author'] ?? '—') ?></td><?php endif; ?>
       <td class="status-cell">
+        <?php if ($f['moderation'] === 'held'): ?>
+          <span class="badge badge-held" title="Contains a word often used as a slur. An admin must approve it before it can be published.">Held for review</span>
+        <?php else: ?>
         <span class="badge <?= $f['status'] === 'published' ? 'badge-ok' : '' ?>"><?= $f['status'] === 'published' ? 'Live' : 'Draft' ?></span>
-        <?php if ($f['status'] === 'published'): ?>
+        <?php endif; ?>
+        <?php if ($f['moderation'] === 'held'): ?>
+        <?php elseif ($f['status'] === 'published'): ?>
           <form method="post" action="/fix/<?= (int)$f['id'] ?>/status" class="inline js-confirm" data-confirm="Unpublish “<?= e($f['title']) ?>”? It will be hidden from the public until you publish it again.">
             <?= csrf_field() ?><input type="hidden" name="status" value="draft"><input type="hidden" name="return" value="<?= e($returnTo) ?>">
             <button class="linklike">Unpublish</button>

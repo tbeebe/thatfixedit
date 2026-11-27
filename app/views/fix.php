@@ -1,7 +1,15 @@
 <?php /** @var array $fix @var array $messages */ ?>
 <article class="fix">
   <header class="fix-header">
-    <?php if ($fix['status'] !== 'published'): ?>
+    <?php if ($fix['moderation'] === 'held'): ?>
+      <div class="draft-bar held-bar" role="status">
+        <div><strong>Held for review.</strong> This fix contains a word that is often used as a slur<?php if ($fix['moderation_terms']): ?> (<?= e(implode(', ', array_map('mod_mask', array_map('trim', explode(',', $fix['moderation_terms']))))) ?>)<?php endif; ?>. An admin needs to approve it before it can be published. If the word shouldn't be there, edit it out and the hold is lifted.</div>
+        <div class="draft-bar-actions">
+          <a class="btn btn-small btn-ghost" href="/fix/<?= (int)$fix['id'] ?>/edit">Edit</a>
+          <?php if (current_user()['is_admin'] ?? false): ?><a class="btn btn-small" href="/admin/review">Review</a><?php endif; ?>
+        </div>
+      </div>
+    <?php elseif ($fix['status'] !== 'published'): ?>
       <div class="draft-bar" role="status">
         <div><strong>Draft preview.</strong> This is how the page will look. Only you and admins can see it until it's published.</div>
         <div class="draft-bar-actions">

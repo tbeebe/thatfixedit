@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.status, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
 
 function fix_url(array $f): string
 {

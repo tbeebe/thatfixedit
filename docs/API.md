@@ -21,6 +21,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
+   - [Hate-speech filter](#hate-speech-filter)
 6. [Errors](#6-errors)
 7. [Limits](#7-limits)
 8. [Content formatting](#8-content-formatting)
@@ -189,6 +190,7 @@ Content-Type: application/json; charset=utf-8
   "ai_used": "Claude",
   "message": "Saved as draft: https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue. Your account saves API submissions as drafts. Review and publish it on the site.",
   "draft_reason": "Your account saves API submissions as drafts. Review and publish it on the site.",
+  "held_for_review": false,
   "warnings": []
 }
 ```
@@ -202,6 +204,7 @@ Content-Type: application/json; charset=utf-8
 | `ai_used` | string \| null | The AI name as stored (well-known names get canonical casing, e.g. `"chatgpt"` → `"ChatGPT"`), or `null` if not given |
 | `message` | string | One human-readable sentence, suitable to show the user as-is |
 | `draft_reason` | string \| null | Why it was saved as a draft; `null` when published |
+| `held_for_review` | boolean | `true` if the [hate-speech filter](#hate-speech-filter) held it for an admin. It stays a draft, and the user can't publish it, until an admin approves it. |
 | `warnings` | array of strings | Possible private information that was found, e.g. `"IPv4 address: 10.1.2.3"`. Can be non-empty even when published (with `ack_sensitive`). |
 
 Each successful call creates a **new** fix, so retrying a successful request makes a duplicate. See [guidelines](#10-guidelines-for-client-developers).
@@ -219,6 +222,7 @@ The final status is decided like this:
 
 | Account setting | Request | Private-info scan | Result | `draft_reason` |
 |---|---|---|---|---|
+| anything | anything | contains a [review-list word](#hate-speech-filter) | `draft`, `held_for_review: true` | "Held for review by an admin: …" |
 | Save as a draft | anything | anything | `draft` | "Your account saves API submissions as drafts. …" |
 | Publish automatically | `"status": "draft"` | anything | `draft` | "Saved as a draft because the request asked for one." |
 | Publish automatically | no `status`, or `"published"` | something found, no `ack_sensitive` | `draft` | "Saved as a draft because it may contain private information …" |
@@ -269,6 +273,26 @@ Recommended client behaviour:
 2. If the response has `warnings` and `status: "draft"`, show the warnings and the `edit_url` so the user can clean it up on the site.
 3. Only send `"ack_sensitive": true` after a human has explicitly confirmed the flagged items are safe to publish.
 
+<a id="hate-speech-filter"></a>
+### Hate-speech filter
+
+Submissions are also checked against local lists of slurs and hate slogans (no outside service is involved). **Profanity is not filtered**: "I can't f\*\*\*ing figure this out" is fine. Matching ignores case, accents, look-alike letters, leetspeak, repeated letters and separators.
+
+| List | What happens | Response |
+|---|---|---|
+| **Block** (unambiguous slurs) | Nothing is saved. The attempt is logged for admins. | `422` with `"code": "blocked_content"` and an `errors` list naming each word (masked, e.g. `"n****r" in Message 1 (your message)`) and where it is |
+| **Review** (slurs that also have innocent meanings, e.g. "tranny" for a transmission) | Saved as a draft and held. An admin approves (publishing it if your request would otherwise have been published) or rejects it. Editing the word out on the site lifts the hold. | `201` with `"status": "draft"`, `"held_for_review": true` and an explanation in `draft_reason` |
+
+```json
+{
+  "error": "Blocked: the submission contains a slur or hate speech, which is not allowed. Profanity is fine; slurs are not.",
+  "code": "blocked_content",
+  "errors": ["Not allowed: \"n****r\" in Message 1 (your message)"]
+}
+```
+
+Client behaviour: on `blocked_content`, show the `errors` to the user and **don't retry automatically**. Repeated attempts are counted and shown to admins. If the word is in pasted logs or AI output, remove or redact it and resubmit.
+
 ---
 
 ## 6. Errors
@@ -294,7 +318,7 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 | `404` | Unknown `/api/` endpoint | Check the path |
 | `405` | Wrong HTTP method | Use the method listed above |
 | `415` | `Content-Type` isn't `application/json` | Set the header |
-| `422` | Validation failed: see `errors` | Show the messages to the user; don't retry unchanged |
+| `422` | Validation failed: see `errors`. With `"code": "blocked_content"`, the [hate-speech filter](#hate-speech-filter) refused it | Show the messages to the user; don't retry unchanged |
 | `429` | Too many failed key attempts from your IP | Wait 15 minutes; don't retry in a loop |
 | `500` | Server error (may be a plain-text body) | Retry later with backoff, but see the duplicate warning in [guidelines](#10-guidelines-for-client-developers) |
 

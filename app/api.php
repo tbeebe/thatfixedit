@@ -130,6 +130,13 @@ function api_create_fix(): never
     if ($errors = validate_fix_data($data)) {
         api_error(422, 'Validation failed.', ['errors' => $errors]);
     }
+    $mod = mod_check($data, (int)$u['id'], null, 'api');
+    if ($mod['action'] === 'block') {
+        api_error(422, 'Blocked: the submission contains a slur or hate speech, which is not allowed. Profanity is fine; slurs are not.', [
+            'code' => 'blocked_content',
+            'errors' => array_map(fn($d) => 'Not allowed: ' . $d, mod_describe($mod['items'])),
+        ]);
+    }
     $warnings = fix_sensitive_scan($data);
     $requested = isset($in['status']) ? (string)$in['status'] : null;
     if ($requested !== null && !in_array($requested, ['draft', 'published'], true)) {
@@ -151,7 +158,20 @@ function api_create_fix(): never
         $reason = null;
     }
 
+    $held = $mod['action'] === 'hold';
+    $wanted = $data['status'];
+    if ($held) {
+        $data['status'] = 'draft';
+        $reason = 'Held for review by an admin: it contains a word that is often used as a slur ('
+            . implode('; ', mod_describe($mod['items'])) . '). '
+            . ($wanted === 'published' ? 'It will be published automatically if an admin approves it.' : 'An admin will review it.')
+            . ' Or edit it on the site to remove the word.';
+    }
+
     $id = save_fix(null, (int)$u['id'], $data);
+    if ($held) {
+        mod_hold($id, (int)$u['id'], $data, $mod['items'], 'api', $wanted);
+    }
     $fix = find_fix($id);
     $fixUrl = url(fix_url($fix));
     header('Location: ' . $fixUrl);
@@ -163,6 +183,7 @@ function api_create_fix(): never
         'ai_used' => $fix['ai_used'],
         'message' => $fix['status'] === 'published' ? "Published: $fixUrl" : "Saved as draft: $fixUrl. $reason",
         'draft_reason' => $reason,
+        'held_for_review' => $held,
         'warnings' => $warnings,
     ], 201);
 }

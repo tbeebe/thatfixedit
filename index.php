@@ -35,6 +35,8 @@ $routes = [
     ['GET',  '#^/account$#',                  'page_account'],
     ['POST', '#^/account$#',                  'do_account'],
 
+    ['GET',  '#^/admin/review$#',             'page_admin_review'],
+    ['POST', '#^/admin/review$#',             'do_admin_review'],
     ['GET',  '#^/admin/users$#',              'page_admin_users'],
     ['POST', '#^/admin/users$#',              'do_admin_users'],
 
