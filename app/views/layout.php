@@ -67,7 +67,7 @@ $q = $q ?? '';
 
 <footer class="site-footer">
   <div class="wrap">
-    <p><?= e($site) ?> · Solutions worked out in conversations with Claude (an AI by Anthropic) and confirmed by the person who asked. Always test on a non-production system first.</p>
+    <p><?= e($site) ?> · Solutions worked out in conversations with Claude or other AI Providers and confirmed by the person who asked. Always test on a non-production system first.</p>
     <p><a href="/about">About</a> · <a href="/tags">Topics</a> · <a href="/sitemap.xml">Sitemap</a></p>
   </div>
 </footer>
