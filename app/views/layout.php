@@ -29,7 +29,7 @@ $q = $q ?? '';
 <?php endif; ?>
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=6">
+<link rel="stylesheet" href="/assets/style.css?v=7">
 <?php if (!empty($meta['jsonld'])): ?>
 <script type="application/ld+json"><?= json_encode($meta['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php endif; ?>
@@ -47,7 +47,8 @@ $q = $q ?? '';
       <a href="/tags">Topics</a>
       <?php if ($user): ?>
         <a href="/submit" class="btn btn-small">Share a fix</a>
-        <a href="/my">My fixes</a>
+        <?php $draftCount = count_user_drafts((int)$user['id']); ?>
+        <a href="/my" class="nav-my"<?= $draftCount ? ' title="' . $draftCount . ' draft' . ($draftCount === 1 ? '' : 's') . ' waiting to be published"' : '' ?>>My fixes<?php if ($draftCount): ?><span class="nav-badge" aria-label="<?= $draftCount ?> draft<?= $draftCount === 1 ? '' : 's' ?> waiting"><?= $draftCount > 99 ? '99+' : $draftCount ?></span><?php endif; ?></a>
         <?php if ($user['is_admin']): ?><a href="/admin/users">Users</a><?php endif; ?>
         <a href="/account" title="Account"><?= e($user['display_name']) ?></a>
         <form action="/logout" method="post" class="inline"><?= csrf_field() ?><button class="linklike">Log out</button></form>

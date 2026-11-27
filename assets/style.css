@@ -211,3 +211,11 @@ th { background: var(--code-bg); }
 .status-cell .badge { margin-right: 8px; }
 .drafts-note { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px 12px; }
 .ack-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 6px 0 4px; }
+
+/* draft count badge on "My fixes" */
+.nav-my { position: relative; display: inline-flex; align-items: center; gap: 5px; }
+.nav-badge { display: inline-grid; place-items: center; min-width: 1.35em; height: 1.35em; padding: 0 .35em;
+  border-radius: 999px; background: var(--accent); color: #fff; font-size: .72rem; font-weight: 700; line-height: 1;
+  box-shadow: 0 0 0 2px var(--surface); animation: nav-badge-pop .5s ease-out 1; }
+@keyframes nav-badge-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .nav-badge { animation: none; } }

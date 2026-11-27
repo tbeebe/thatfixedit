@@ -261,3 +261,10 @@ function set_fix_status(int $id, string $status): void
     db()->prepare('UPDATE fixes SET status = ?, published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?')
         ->execute([$publish ? 'published' : 'draft', $id]);
 }
+
+function count_user_drafts(int $userId): int
+{
+    $st = db()->prepare("SELECT COUNT(*) FROM fixes WHERE user_id = ? AND status = 'draft'");
+    $st->execute([$userId]);
+    return (int)$st->fetchColumn();
+}
