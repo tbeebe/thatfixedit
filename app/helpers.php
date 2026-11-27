@@ -278,7 +278,7 @@ function sensitive_scan(string $text): array
     $checks = [
         'IPv4 address'             => '/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/',
         'email address'            => '/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/',
-        'password / secret'        => '/\b(pass(word|wd)?|secret|api[_-]?key|token)\s*[:=]\s*\S+/i',
+        'password / secret'        => '/(?<![a-z])(pass(word|wd)?|secret|api[_-]?key|token)\s*[:=]\s*\S+/i',
         'private key'              => '/-----BEGIN [A-Z ]*PRIVATE KEY-----/',
         'AWS access key'           => '/\bAKIA[0-9A-Z]{16}\b/',
         'internal hostname'        => '/\b[\w-]+\.(local|lan|corp|internal|intra)\b/i',

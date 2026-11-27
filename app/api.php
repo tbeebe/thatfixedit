@@ -288,6 +288,8 @@ function api_update_imported_script(array $u, array $fix, array $new, array $in)
     } else {
         mod_release_if_clean((int)$fix['id'], $fix);
     }
+    $fixUrl = url(fix_url(find_fix((int)$fix['id'])));
+    $base['url'] = $fixUrl;
     json_out([
         'action' => 'updated',
         'status' => $data['status'],
