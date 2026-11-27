@@ -6,26 +6,35 @@ Plain PHP 8 + MariaDB + Apache. No framework, no build step.
 
 ## Setup
 
-1. Create a MariaDB database and user, then load the schema:
-   ```sh
-   mariadb -u <user> -p <database> < sql/schema.sql
-   ```
-2. Copy the config and fill in your DB credentials and site URL:
-   ```sh
-   cp app/config.sample.php app/config.php
-   chgrp www-data app/config.php && chmod 640 app/config.php
-   ```
-   If Apache sits behind a reverse proxy (e.g. Cloudflare → proxy → Apache over HTTP), list the proxy's IP in `trusted_proxies`, so real visitor IPs and HTTPS are detected correctly.
-3. Point the Apache vhost `DocumentRoot` at this directory with `AllowOverride All` and `mod_rewrite` enabled. `.htaccess` routes everything through `index.php` and blocks `app/`, `sql/` and `bin/`.
-4. Create the first admin:
-   ```sh
-   php bin/create-user.php <username> "Display Name" --admin
-   ```
-   Add more contributors from `/admin/users`.
+Needs PHP 8.1+ (with `pdo_mysql` and `iconv`), MariaDB 10.6+ and Apache with `mod_rewrite`.
+
+```sh
+git clone git@github.com:tbeebe/thatfixedit.git /var/www/example.org
+cd /var/www/example.org
+php bin/install.php
+```
+
+The installer:
+- checks PHP and the files, then asks for the site URL, production or test, any reverse proxies, and the database details;
+- tests the connection, and can create the database and its user with a MariaDB admin account (`sudo php bin/install.php` lets root use socket auth);
+- loads the schema, creates the first admin, and writes `app/config.php` (mode 640, group `www-data`);
+- prints an Apache virtual host to use (`DocumentRoot` = this directory, `AllowOverride All`).
+
+It refuses to run if `app/config.php` exists or the database already has tables, so it can't overwrite a live site.
+For scripted installs, every answer can be given as an option, with passwords in `TFI_DB_PASS` / `TFI_ADMIN_PASS`:
+
+```sh
+TFI_DB_PASS=... TFI_ADMIN_PASS=... php bin/install.php --yes --url=https://example.org \
+  --db-name=example --db-user=example --admin-user=alice --admin-name="Alice"
+```
+
+`php bin/install.php --help` lists the options. If Apache sits behind a reverse proxy (e.g. Cloudflare → proxy → Apache over HTTP),
+give the proxy's IP when asked (`trusted_proxies`), and don't add an HTTP-to-HTTPS redirect in Apache. More users can be added at
+`/admin/users`, or with `php bin/create-user.php <username> "Display Name" [--admin]`.
 
 ## Staging / test install
 
-Set `'environment' => 'test'` in that install's `app/config.php` (with its own database and `base_url`). Every page is then marked noindex, robots.txt disallows everything, and a "Test site" banner is shown. Deploy by pulling the repo, keeping the install's own `app/config.php`.
+Set `'environment' => 'test'` in that install's `app/config.php` (with its own database and `base_url`). Every page is then marked noindex, robots.txt disallows everything, and a "Test site" banner is shown. Deploy with `git pull && php bin/migrate.php`; the install's own `app/config.php` is git-ignored and kept.
 
 ## Test data
 
@@ -33,38 +42,16 @@ Mark an account as a test account on `/admin/users` and its fixes are labelled "
 
 ## Upgrading an existing install
 
-Apply any new files in `sql/migrations/` in order (they are safe to re-run):
 ```sh
-mariadb -u <user> -p <database> < sql/migrations/001_api_keys.sql
-mariadb -u <user> -p <database> < sql/migrations/002_api_default_status.sql
-mariadb -u <user> -p <database> < sql/migrations/003_ai_used.sql
-mariadb -u <user> -p <database> < sql/migrations/004_test_accounts.sql
-mariadb -u <user> -p <database> < sql/migrations/005_moderation.sql
-mariadb -u <user> -p <database> < sql/migrations/006_messages.sql
-mariadb -u <user> -p <database> < sql/migrations/007_reports.sql
+git pull && php bin/migrate.php
 ```
 
-## Moderation
+`bin/migrate.php` applies any new files in `sql/migrations/` in order and records them in the `schema_migrations` table, so each runs
+once. `--status` lists applied and pending migrations; `--dry-run` shows what would run. On an install from before migration tracking,
+the first run detects which migrations are already in the database and records them without re-running them.
 
-Submissions are checked against local slur lists in `app/moderation.php` (profanity is not filtered).
-*Block* terms refuse the submission; *review* terms save it as a held draft that an admin must approve.
-Admins see both under **Review** (`/admin/review`), where they can also add their own block, review
-or allow terms.
-
-## Messages
-
-Users get messages from admins under **Messages** (unread count in the nav). Most are automatic:
-held for review, approved, not approved, removed, and published/unpublished by an admin. Admins can
-add a note when deciding a review item, and send one-off messages from **Users**. API clients can
-read them with `GET /api/messages` (see `docs/API.md`).
-
-## Reader reports
-
-Every published fix has a **Report it** link (Offensive / Incorrect / Dangerous, plus optional details).
-Anyone can report; the form is on its own page so fix pages stay cookie-free. Reports are limited to 10
-an hour per IP (stored only as a salted hash), and repeats from the same reader update their report.
-Admins see them grouped by fix at the top of **Review**, dangerous first, and can keep the fix, ask the
-author to update it, unpublish it or delete it. The last three message the author, with an optional note.
+**Adding a migration:** create the next numbered file in `sql/migrations/` (written to be safe to re-run: `IF NOT EXISTS` etc.) **and**
+make the same change in `sql/schema.sql`, which is what new installs load. Never edit a migration that has been applied; add a new one.
 
 ## API
 
@@ -91,9 +78,14 @@ The response includes the new page's `url` and whether it was saved as a `draft`
 | `app/models.php` | Database queries (fixes, tags, search) |
 | `app/markdown.php` | Safe Markdown renderer (no raw HTML) |
 | `app/helpers.php` | DB, escaping, auth, CSRF, private-info scan |
+| `app/moderation.php` | Hate-speech filter (word lists) and the review list |
+| `app/messages.php` | Messages from admins to users |
+| `app/reports.php` | Reader reports |
 | `app/views/` | Templates |
 | `assets/` | CSS, JS, favicon |
 | `sql/schema.sql` | Database schema (fresh installs) |
 | `sql/migrations/` | Schema changes for existing installs |
+| `bin/install.php` | Sets up a new instance |
+| `bin/migrate.php` | Applies new migrations (`git pull && php bin/migrate.php`) |
 | `bin/create-user.php` | CLI user creation |
 | `docs/API.md` | API reference for third-party developers |
