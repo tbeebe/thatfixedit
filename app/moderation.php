@@ -150,7 +150,8 @@ function mod_mask(string $word): string
 
 /**
  * Scans one piece of text. Returns ['block' => [term => excerpt], 'review' => [term => excerpt]],
- * where term is the matched text as normalized (lowercase) and excerpt shows ~50 chars around it.
+ * where term is the matched text as normalized (lowercase) and excerpt is
+ * ['before' => '…text ', 'hit' => 'Word', 'after' => ' text…'] so the match can be highlighted.
  */
 function mod_scan_text(string $text): array
 {
@@ -164,7 +165,11 @@ function mod_scan_text(string $text): array
         ];
     }
     $out = ['block' => [], 'review' => []];
-    foreach (mod_variants($text) as $v) {
+    // For plain-ASCII text the first variant has the same offsets as the original,
+    // so excerpts can show the author's own text (case, punctuation) instead of the normalized form.
+    $ascii = !preg_match('/[^\x00-\x7F]/', $text);
+    foreach (mod_variants($text) as $vi => $v) {
+        $src = ($vi === 0 && $ascii && strlen($v) === strlen($text)) ? $text : $v;
         if ($re['allow']) {
             $v = preg_replace_callback($re['allow'], fn($m) => str_repeat(' ', strlen($m[0])), $v) ?? $v;
         }
@@ -175,10 +180,7 @@ function mod_scan_text(string $text): array
             foreach ($m[0] as [$hit, $pos]) {
                 $key = preg_replace('/\s+/', ' ', trim($hit));
                 if (!isset($out[$tier][$key])) {
-                    $start = max(0, $pos - 50);
-                    $out[$tier][$key] = ($start > 0 ? '…' : '')
-                        . trim(preg_replace('/\s+/', ' ', substr($v, $start, $pos - $start + strlen($hit) + 50)))
-                        . ($pos + strlen($hit) + 50 < strlen($v) ? '…' : '');
+                    $out[$tier][$key] = mod_excerpt($src, $pos, strlen($hit));
                 }
             }
         }
@@ -188,10 +190,27 @@ function mod_scan_text(string $text): array
     return $out;
 }
 
+/** ~80 characters either side of a match, cut at word boundaries: ['before', 'hit', 'after']. */
+function mod_excerpt(string $s, int $pos, int $len, int $ctx = 80): array
+{
+    $flat = fn(string $x) => preg_replace('/\s+/', ' ', $x) ?? $x;
+    $start = max(0, $pos - $ctx);
+    $before = substr($s, $start, $pos - $start);
+    if ($start > 0) {
+        $before = '…' . preg_replace('/^\S*\s/', '', $before, 1);
+    }
+    $end = $pos + $len;
+    $after = substr($s, $end, $ctx);
+    if ($end + $ctx < strlen($s)) {
+        $after = preg_replace('/\s\S*$/', '', $after, 1) . '…';
+    }
+    return ['before' => ltrim($flat($before)), 'hit' => $flat(substr($s, $pos, $len)), 'after' => rtrim($flat($after))];
+}
+
 /**
  * Scans a fix (title, summary, tags, every message). Returns
  * ['block' => [...], 'review' => [...]] where each item is
- * ['term' => 'xxx', 'where' => 'Reply 3 (AI)', 'excerpt' => '…'].
+ * ['term' => 'xxx', 'where' => 'Message 3 (AI reply)', 'excerpt' => ['before', 'hit', 'after']].
  */
 function mod_scan_fix(array $data): array
 {
@@ -290,7 +309,7 @@ function mod_release_if_clean(int $fixId, ?array $fix): void
 
 function mod_excerpts_json(array $items): string
 {
-    return json_encode(array_map(fn($i) => ['where' => $i['where'], 'text' => $i['excerpt']], array_slice($items, 0, 10)),
+    return json_encode(array_map(fn($i) => ['where' => $i['where']] + $i['excerpt'], array_slice($items, 0, 10)),
         JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 }
 

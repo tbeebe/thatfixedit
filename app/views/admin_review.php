@@ -30,11 +30,16 @@
         <?php if ($history): ?><span><?= e(ucfirst($r['status'])) ?><?= $r['resolved_by_name'] ? ' by ' . e($r['resolved_by_name']) : ' (author edited it)' ?></span><?php endif; ?>
       </p>
       <p>Flagged: <?php foreach (array_map('trim', explode(',', $r['terms'])) as $t): ?><code class="flag-term"><?= e(mod_mask($t)) ?></code> <?php endforeach; ?></p>
-      <details>
-        <summary>Show context (contains the flagged words)</summary>
+      <?php // Held items are usually innocent uses: show the context open. Blocked ones are real slurs: keep it collapsed. ?>
+      <details class="context"<?= $r['kind'] === 'held' ? ' open' : '' ?>>
+        <summary><?= $r['kind'] === 'held' ? 'Context' : 'Show context (contains the flagged words)' ?></summary>
         <ul class="excerpts">
-          <?php foreach ($r['excerpts'] as $x): ?><li><span class="muted"><?= e($x['where']) ?>:</span> <?= e($x['text']) ?></li><?php endforeach; ?>
+          <?php foreach ($r['excerpts'] as $x): ?>
+            <li><span class="excerpt-where"><?= e($x['where']) ?></span>
+              <q><?php if (isset($x['hit'])): ?><?= e($x['before']) ?><mark class="flag-hit"><?= e($x['hit']) ?></mark><?= e($x['after']) ?><?php else: ?><?= e($x['text'] ?? '') ?><?php endif; ?></q></li>
+          <?php endforeach; ?>
         </ul>
+        <?php if ($r['kind'] === 'held' && $r['fix_id'] && $r['slug']): ?><p class="muted small">Open the fix to read the whole conversation before deciding.</p><?php endif; ?>
       </details>
       <?php if (!$history): ?>
         <div class="review-actions">
