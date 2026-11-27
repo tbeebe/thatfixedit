@@ -12,7 +12,7 @@ DirectoryIndex index.php
 
     # Never serve internals or dotfiles directly
     RewriteRule ^(app|sql|bin)(/|$) - [F,L]
-    RewriteRule ^index\.html$ https://thatfixedit.info/ [R=301,L]
+    RewriteRule ^index\.html$ https://%{HTTP_HOST}/ [R=301,L]
     RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteRule (^|/)\. - [F,L]
 
