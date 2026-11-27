@@ -32,6 +32,15 @@
             <button class="btn btn-small">Set</button>
           </form>
         </details>
+        <details>
+          <summary>Message</summary>
+          <form method="post" action="/admin/users" class="message-form">
+            <?= csrf_field() ?><input type="hidden" name="action" value="message"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+            <input name="subject" maxlength="200" placeholder="Subject" required>
+            <textarea name="body" rows="4" maxlength="5000" placeholder="Message to <?= e($u['display_name']) ?>" required></textarea>
+            <button class="btn btn-small">Send</button>
+          </form>
+        </details>
         <?php if ((int)$u['id'] !== (int)$me['id']): ?>
           <form method="post" action="/admin/users" class="inline">
             <?= csrf_field() ?><input type="hidden" name="action" value="toggle_admin"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">

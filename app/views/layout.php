@@ -31,7 +31,7 @@ $q = $q ?? '';
 <?php endif; ?>
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=13">
+<link rel="stylesheet" href="/assets/style.css?v=14">
 <?php if (!empty($meta['jsonld'])): ?>
 <script type="application/ld+json"><?= json_encode($meta['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php endif; ?>
@@ -52,6 +52,8 @@ $q = $q ?? '';
         <a href="/submit" class="btn btn-small">Share a fix</a>
         <?php $draftCount = count_user_drafts((int)$user['id']); ?>
         <a href="/my" class="nav-my"<?= $draftCount ? ' title="' . $draftCount . ' draft' . ($draftCount === 1 ? '' : 's') . ' waiting to be published"' : '' ?>>My fixes<?php if ($draftCount): ?><span class="nav-badge" aria-label="<?= $draftCount ?> draft<?= $draftCount === 1 ? '' : 's' ?> waiting"><?= $draftCount > 99 ? '99+' : $draftCount ?></span><?php endif; ?></a>
+        <?php $unread = unread_message_count((int)$user['id']); ?>
+        <a href="/messages" class="nav-my"<?= $unread ? ' title="' . $unread . ' unread message' . ($unread === 1 ? '' : 's') . '"' : '' ?>>Messages<?php if ($unread): ?><span class="nav-badge" aria-label="<?= $unread ?> unread"><?= $unread > 99 ? '99+' : $unread ?></span><?php endif; ?></a>
         <?php if ($user['is_admin']): ?>
           <?php $reviewCount = mod_open_count(); ?>
           <a href="/admin/review" class="nav-my"<?= $reviewCount ? ' title="' . $reviewCount . ' item' . ($reviewCount === 1 ? '' : 's') . ' to review"' : '' ?>>Review<?php if ($reviewCount): ?><span class="nav-badge nav-badge-alert" aria-label="<?= $reviewCount ?> to review"><?= $reviewCount > 99 ? '99+' : $reviewCount ?></span><?php endif; ?></a>
@@ -78,7 +80,7 @@ $q = $q ?? '';
     <p><a href="/about">About</a> · <a href="/tags">Topics</a> · <a href="/sitemap.xml">Sitemap</a></p>
   </div>
 </footer>
-<?php foreach (['/assets/site.js', ...($meta['scripts'] ?? [])] as $src): ?>
+<?php foreach (['/assets/site.js?v=2', ...($meta['scripts'] ?? [])] as $src): ?>
 <script src="<?= e($src) ?>?v=3" defer></script>
 <?php endforeach; ?>
 </body>

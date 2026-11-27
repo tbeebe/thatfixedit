@@ -279,3 +279,26 @@ mark.flag-hit { background: #ffd54f; color: #000; padding: 0 3px; border-radius:
 .context summary { cursor: pointer; font-weight: 600; }
 .small { font-size: .85rem; }
 @media (prefers-color-scheme: dark) { mark.flag-hit { background: #f5c542; color: #111; } }
+
+/* messages */
+.msg-list { list-style: none; padding: 0; margin: 0 0 20px; }
+.msg { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+.msg-unread { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
+.msg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.msg p.meta { margin: 4px 0 8px; }
+.msg-body { line-height: 1.55; }
+.msg-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 10px; font-size: .92rem; }
+.msg-approved .msg-kind, .msg-published .msg-kind { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.msg-held .msg-kind { background: #fff1e0; border-color: #e0a050; color: #8a4b00; }
+.msg-rejected .msg-kind, .msg-removed .msg-kind { background: #fde8e8; border-color: #d66; color: #a11; }
+.badge-new { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.admin-note { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--brand); background: var(--code-bg); border-radius: 0 6px 6px 0; }
+.admin-note span { display: block; font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.review-actions-form { margin-top: 10px; }
+.note-label { display: block; font-size: .9rem; }
+.note-label textarea { display: block; width: 100%; margin-top: 4px; }
+.message-form { display: grid; gap: 6px; margin: 6px 0; min-width: 220px; }
+@media (prefers-color-scheme: dark) {
+  .msg-held .msg-kind { background: #3a2a12; border-color: #a7742f; color: #f3c27e; }
+  .msg-rejected .msg-kind, .msg-removed .msg-kind { background: #3a1616; border-color: #a44; color: #f5a3a3; }
+}

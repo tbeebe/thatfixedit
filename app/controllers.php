@@ -82,7 +82,8 @@ function page_fix(string $id, string $slug = ''): never
     $fix['tags'] = tags_for([$fix['id']])[$fix['id']] ?? [];
     $desc = truncate(plain_text($fix['summary']), 155);
 
-    render('fix', ['fix' => $fix, 'messages' => $messages], [
+    $modFlag = $fix['moderation'] === 'held' ? mod_latest_flag((int)$fix['id']) : null;
+    render('fix', ['fix' => $fix, 'messages' => $messages, 'modFlag' => $modFlag], [
         'title'       => $fix['title'],
         'description' => $desc,
         'canonical'   => url(fix_url($fix)),
@@ -456,6 +457,10 @@ function do_set_status(string $id): never
     }
 
     set_fix_status((int)$fix['id'], $status);
+    $me = current_user();
+    if ($fix['status'] !== $status && $fix['user_id'] && (int)$fix['user_id'] !== (int)$me['id']) {
+        msg_fix_status_by_admin((int)$fix['user_id'], (int)$fix['id'], $fix['title'], $status, (int)$me['id']);
+    }
     flash($status === 'published'
         ? 'Published "' . $fix['title'] . '". It\'s now live.'
         : 'Moved "' . $fix['title'] . '" back to draft. Only you and admins can see it.');
@@ -468,6 +473,10 @@ function do_delete(string $id): never
     check_csrf();
     db()->prepare('DELETE FROM fixes WHERE id = ?')->execute([$fix['id']]);
     db()->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
+    $me = current_user();
+    if ($fix['user_id'] && (int)$fix['user_id'] !== (int)$me['id']) {
+        msg_fix_removed((int)$fix['user_id'], $fix['title'], (int)$me['id'], null);
+    }
     flash('Deleted "' . $fix['title'] . '".');
     redirect('/my');
 }
@@ -613,6 +622,23 @@ function do_admin_users(): never
             flash('API key revoked.');
             break;
 
+        case 'message':
+            $subject = trim(preg_replace('/\s+/', ' ', (string)($_POST['subject'] ?? '')) ?? '');
+            $body = trim(str_replace("\r\n", "\n", (string)($_POST['body'] ?? '')));
+            if ($subject === '' || $body === '') {
+                page_admin_users('A message needs a subject and some text.');
+            }
+            $st = $pdo->prepare('SELECT display_name FROM users WHERE id = ?');
+            $st->execute([$uid]);
+            if (!($name = $st->fetchColumn())) {
+                abort(404);
+            }
+            send_message($uid, 'note', substr($subject, 0, 200), substr($body, 0, 5000), null, null);
+            // sender recorded separately so a message to yourself (testing) still arrives
+            $pdo->prepare('UPDATE user_messages SET sender_id = ? WHERE id = ?')->execute([$me['id'], $pdo->lastInsertId()]);
+            flash('Message sent to ' . $name . '.');
+            break;
+
         case 'delete':
             if ($uid === (int)$me['id']) {
                 page_admin_users("You can't delete yourself.");
@@ -683,6 +709,15 @@ function do_admin_review(): never
         redirect('/admin/review#terms');
     }
 
+    if ($action === 'reopen') { // a rejected item goes back to the Open list
+        $st = $pdo->prepare("UPDATE moderation_flags mf JOIN fixes f ON f.id = mf.fix_id AND f.moderation = 'held'
+            SET mf.status = 'open', mf.resolved_at = NULL, mf.resolved_by = NULL
+            WHERE mf.id = ? AND mf.kind = 'held' AND mf.status = 'rejected'");
+        $st->execute([(int)($_POST['flag_id'] ?? 0)]);
+        flash($st->rowCount() ? 'Reopened. It\'s back in the Open list.' : 'That item can\'t be reopened (the fix was edited or deleted).');
+        redirect('/admin/review');
+    }
+
     $st = $pdo->prepare("SELECT * FROM moderation_flags WHERE id = ? AND status = 'open'");
     $st->execute([(int)($_POST['flag_id'] ?? 0)]);
     $flag = $st->fetch();
@@ -690,9 +725,14 @@ function do_admin_review(): never
         flash('That item was already handled.');
         redirect('/admin/review');
     }
-    $close = fn(string $status) => $pdo->prepare('UPDATE moderation_flags SET status = ?, resolved_at = NOW(), resolved_by = ? WHERE id = ?')
-        ->execute([$status, $me['id'], $flag['id']]);
+    $note = trim(substr((string)($_POST['note'] ?? ''), 0, 2000));
+    $note = $note === '' ? null : $note;
+    $close = fn(string $status) => $pdo->prepare('UPDATE moderation_flags SET status = ?, admin_note = ?, resolved_at = NOW(), resolved_by = ? WHERE id = ?')
+        ->execute([$status, $note, $me['id'], $flag['id']]);
     $fix = $flag['fix_id'] ? find_fix((int)$flag['fix_id']) : null;
+    $ownerId = $fix && $fix['user_id'] ? (int)$fix['user_id'] : ($flag['user_id'] ? (int)$flag['user_id'] : null);
+    $terms = array_map('trim', explode(',', $flag['terms']));
+    $told = fn() => $ownerId && $ownerId !== (int)$me['id'] ? ' The author has been sent a message.' : '';
 
     switch ($action) {
         case 'approve': // held fix: lift the hold, publish if the author asked for that
@@ -706,12 +746,16 @@ function do_admin_review(): never
                 set_fix_status((int)$fix['id'], 'published');
             }
             $close('approved');
-            flash('Approved "' . $fix['title'] . '"' . ($publish ? ' and published it.' : '. It stays a draft until the author publishes it.'));
+            msg_fix_approved($ownerId, (int)$fix['id'], $fix['title'], $publish, (int)$me['id'], $note);
+            flash('Approved "' . $fix['title'] . '"' . ($publish ? ' and published it.' : '. It stays a draft until the author publishes it.') . $told());
             break;
 
         case 'reject': // held fix: keep it hidden; the author can edit the word out
             $close('rejected');
-            flash('Rejected. The fix stays hidden as a held draft; if the author edits the word out, the hold is lifted.');
+            if ($fix) {
+                msg_fix_rejected($ownerId, (int)$fix['id'], $fix['title'], $terms, (int)$me['id'], $note);
+            }
+            flash('Not approved. The fix stays hidden; if the author edits the word out, the hold is lifted.' . $told());
             break;
 
         case 'delete_fix':
@@ -720,7 +764,10 @@ function do_admin_review(): never
                 $pdo->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
             }
             $close('rejected');
-            flash('Deleted the fix' . ($fix ? ' "' . $fix['title'] . '"' : '') . '.');
+            if ($fix) {
+                msg_fix_removed($ownerId, $fix['title'], (int)$me['id'], $note);
+            }
+            flash('Deleted the fix' . ($fix ? ' "' . $fix['title'] . '"' : '') . '.' . ($fix ? $told() : ''));
             break;
 
         case 'dismiss': // refused submission: nothing to do but acknowledge it
@@ -729,4 +776,29 @@ function do_admin_review(): never
             break;
     }
     redirect('/admin/review');
+}
+
+/* ======================= messages ======================= */
+
+function page_messages(): never
+{
+    $u = require_login();
+    csrf_token();
+    $msgs = user_messages((int)$u['id'], 200);
+    mark_messages_read((int)$u['id']); // viewing the inbox reads everything; unread ones are highlighted this once
+    render('messages', ['msgs' => $msgs], ['title' => 'Messages', 'robots' => 'noindex']);
+}
+
+function do_messages(): never
+{
+    $u = require_login();
+    check_csrf();
+    if (($_POST['action'] ?? '') === 'delete') {
+        db()->prepare('DELETE FROM user_messages WHERE id = ? AND user_id = ?')->execute([(int)($_POST['id'] ?? 0), $u['id']]);
+        flash('Message deleted.');
+    } elseif (($_POST['action'] ?? '') === 'delete_all') {
+        db()->prepare('DELETE FROM user_messages WHERE user_id = ?')->execute([$u['id']]);
+        flash('All messages deleted.');
+    }
+    redirect('/messages');
 }

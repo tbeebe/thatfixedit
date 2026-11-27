@@ -293,7 +293,17 @@ function mod_hold(int $fixId, int $userId, array $data, array $items, string $so
     } else {
         $pdo->prepare("INSERT INTO moderation_flags (kind, fix_id, user_id, source, title, terms, excerpts, requested_status)
             VALUES ('held', ?, ?, ?, ?, ?, ?, ?)")->execute([$fixId, $userId, $source, ...$args]);
+        // Tell the author once per hold (website users also see a flash; API users only get this)
+        msg_fix_held($userId, $fixId, $data['title'] ?? '', $terms, $requestedStatus);
     }
+}
+
+/** Most recent review item for a fix (to show the author an admin's decision and note). */
+function mod_latest_flag(int $fixId): ?array
+{
+    $st = db()->prepare("SELECT * FROM moderation_flags WHERE fix_id = ? AND kind = 'held' ORDER BY id DESC LIMIT 1");
+    $st->execute([$fixId]);
+    return $st->fetch() ?: null;
 }
 
 /** The author edited a held fix and the flagged words are gone: release the hold. */

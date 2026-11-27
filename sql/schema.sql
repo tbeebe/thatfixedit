@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS moderation_flags (
     requested_status ENUM('draft','published') NOT NULL DEFAULT 'draft',
     attempts         SMALLINT UNSIGNED NOT NULL DEFAULT 1,
     status           ENUM('open','approved','rejected','dismissed','resolved') NOT NULL DEFAULT 'open',
+    admin_note       TEXT NULL,                           -- reason the admin gave
     created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_seen_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     resolved_at      DATETIME NULL,
@@ -103,4 +104,21 @@ CREATE TABLE IF NOT EXISTS moderation_terms (
     created_by  INT UNSIGNED NULL,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_mt_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_messages (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id     INT UNSIGNED NOT NULL,                 -- recipient
+    sender_id   INT UNSIGNED NULL,                     -- admin who acted; NULL = the site itself
+    fix_id      INT UNSIGNED NULL,
+    kind        ENUM('held','approved','rejected','removed','published','unpublished','note') NOT NULL,
+    subject     VARCHAR(200) NOT NULL,
+    body        TEXT NOT NULL,
+    note        TEXT NULL,                             -- the admin's own words, shown quoted
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at     DATETIME NULL,
+    KEY idx_user (user_id, read_at, id),
+    CONSTRAINT fk_um_user   FOREIGN KEY (user_id)   REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_um_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_um_fix    FOREIGN KEY (fix_id)    REFERENCES fixes(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -27,7 +27,7 @@
         <span><?= e(fmt_date($r['last_seen_at'])) ?></span>
         <?php if ($r['attempts'] > 1): ?><span class="badge"><?= (int)$r['attempts'] ?> attempts</span><?php endif; ?>
         <?php if ($r['kind'] === 'held'): ?><span>author wanted: <?= $r['requested_status'] === 'published' ? 'publish' : 'draft' ?></span><?php endif; ?>
-        <?php if ($history): ?><span><?= e(ucfirst($r['status'])) ?><?= $r['resolved_by_name'] ? ' by ' . e($r['resolved_by_name']) : ' (author edited it)' ?></span><?php endif; ?>
+        <?php if ($history): ?><span><?= e(['approved' => 'Approved', 'rejected' => 'Not approved', 'dismissed' => 'Reviewed', 'resolved' => 'Resolved'][$r['status']] ?? ucfirst($r['status'])) ?><?= $r['resolved_by_name'] ? ' by ' . e($r['resolved_by_name']) : ' (author edited it)' ?></span><?php endif; ?>
       </p>
       <p>Flagged: <?php foreach (array_map('trim', explode(',', $r['terms'])) as $t): ?><code class="flag-term"><?= e(mod_mask($t)) ?></code> <?php endforeach; ?></p>
       <?php // Held items are usually innocent uses: show the context open. Blocked ones are real slurs: keep it collapsed. ?>
@@ -42,20 +42,31 @@
         <?php if ($r['kind'] === 'held' && $r['fix_id'] && $r['slug']): ?><p class="muted small">Open the fix to read the whole conversation before deciding.</p><?php endif; ?>
       </details>
       <?php if (!$history): ?>
-        <div class="review-actions">
+        <form method="post" action="/admin/review" class="review-actions-form">
+          <?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>">
           <?php if ($r['kind'] === 'held' && $r['fix_id']): ?>
-            <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="approve">
-              <button class="btn btn-small">Approve<?= $r['requested_status'] === 'published' ? ' &amp; publish' : '' ?></button></form>
-            <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="reject">
-              <button class="btn btn-small btn-ghost">Reject (keep hidden)</button></form>
-            <form method="post" action="/admin/review" class="inline js-confirm" data-confirm="Delete this fix permanently?"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="delete_fix">
-              <button class="linklike danger">Delete fix</button></form>
+            <label class="note-label">Note to the author <span class="muted">(optional, included in the message they're sent)</span>
+              <textarea name="note" rows="2" maxlength="2000" placeholder="e.g. Approved: &quot;tranny&quot; here means a car transmission."></textarea></label>
+            <div class="review-actions">
+              <button class="btn btn-small" name="action" value="approve">Approve<?= $r['requested_status'] === 'published' ? ' &amp; publish' : '' ?></button>
+              <button class="btn btn-small btn-ghost" name="action" value="reject">Don't approve (keep hidden)</button>
+              <button class="linklike danger" name="action" value="delete_fix" data-confirm="Delete this fix permanently? The author is told it was removed.">Delete fix</button>
+              <?php if ($r['username']): ?><a href="/admin/users">Manage user</a><?php endif; ?>
+            </div>
+            <p class="muted small">The author gets a message either way.</p>
           <?php else: ?>
-            <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="dismiss">
-              <button class="btn btn-small btn-ghost">Mark reviewed</button></form>
+            <div class="review-actions">
+              <button class="btn btn-small btn-ghost" name="action" value="dismiss">Mark reviewed</button>
+              <?php if ($r['username']): ?><a href="/admin/users">Manage user</a><?php endif; ?>
+            </div>
           <?php endif; ?>
-          <?php if ($r['username']): ?><a href="/admin/users">Manage user</a><?php endif; ?>
-        </div>
+        </form>
+      <?php else: ?>
+        <?php if (!empty($r['admin_note'])): ?><blockquote class="admin-note"><span>Note sent:</span> <?= nl2br(e($r['admin_note'])) ?></blockquote><?php endif; ?>
+        <?php if ($r['kind'] === 'held' && $r['status'] === 'rejected' && $r['fix_id'] && $r['fix_moderation'] === 'held'): ?>
+          <form method="post" action="/admin/review" class="inline"><?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="action" value="reopen">
+            <button class="btn btn-small btn-ghost">Reopen</button></form>
+        <?php endif; ?>
       <?php endif; ?>
     </li>
   <?php endforeach; ?>

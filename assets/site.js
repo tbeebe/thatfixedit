@@ -1,8 +1,10 @@
 (function () {
   'use strict';
   document.addEventListener('submit', function (ev) {
-    var f = ev.target;
+    var f = ev.target, b = ev.submitter;
     if (f.classList && f.classList.contains('js-confirm') && !window.confirm(f.getAttribute('data-confirm') || 'Are you sure?')) {
+      ev.preventDefault();
+    } else if (b && b.hasAttribute('data-confirm') && !window.confirm(b.getAttribute('data-confirm'))) {
       ev.preventDefault();
     }
   });

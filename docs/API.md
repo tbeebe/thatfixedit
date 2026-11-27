@@ -17,6 +17,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 2. [Authentication](#2-authentication)
 3. [Endpoints](#3-endpoints)
    - [GET /api/me](#get-apime)
+   - [GET /api/messages](#get-apimessages)
    - [POST /api/fixes](#post-apifixes)
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
@@ -82,6 +83,7 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/me` | Check a key and find out the user's draft/publish setting |
+| `GET` | `/api/messages` | Status updates and notes from admins (held, approved, not approved, removed) |
 | `POST` | `/api/fixes` | Submit a new fix |
 
 Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both with a JSON error body.
@@ -106,7 +108,8 @@ curl https://thatfixedit.info/api/me \
   "username": "tom",
   "display_name": "Tom",
   "is_admin": false,
-  "default_status": "draft"
+  "default_status": "draft",
+  "unread_messages": 0
 }
 ```
 
@@ -116,6 +119,62 @@ curl https://thatfixedit.info/api/me \
 | `display_name` | string | Name shown publicly as the author ("Shared by …") |
 | `is_admin` | boolean | Whether the user is a site admin |
 | `default_status` | `"draft"` \| `"published"` | The user's API setting. See [section 4](#4-draft-vs-published) |
+| `unread_messages` | integer | Unread [messages from admins](#get-apimessages) |
+
+---
+
+### GET /api/messages
+
+Status updates and notes from the site's admins, newest first. Most are automated: a fix was **held for review**, **approved** (possibly published), **not approved**, **removed**, or **published/unpublished by an admin**. Admins can add a note explaining why, and can also send one-off messages. Users see the same messages under **Messages** on the site.
+
+API clients should check this after submitting, especially if `held_for_review` was `true`: the approval or rejection arrives here.
+
+**Request**
+
+```bash
+curl "https://thatfixedit.info/api/messages?unread=1" \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY"
+```
+
+| Query parameter | Default | Description |
+|---|---|---|
+| `unread` | off | `1` = only messages the user hasn't read on the site |
+| `since_id` | `0` | Only messages with an `id` greater than this. Remember the highest `id` you've seen and pass it next time. |
+| `limit` | `50` | 1–100 |
+
+**Response `200 OK`**
+
+```json
+{
+  "unread": 1,
+  "messages": [
+    {
+      "id": 41,
+      "kind": "approved",
+      "subject": "Approved: Transmission temp PID returns None in python-OBD",
+      "body": "An admin reviewed \"Transmission temp PID returns None in python-OBD\" and approved it. It's now live.",
+      "note": "\"tranny\" here clearly means a transmission. Approved.",
+      "from": "Admin (Tom)",
+      "fix_id": 12,
+      "fix_url": "https://thatfixedit.info/fix/12-transmission-temp-pid-returns-none-in-python-obd",
+      "fix_status": "published",
+      "read": false,
+      "created_at": "2026-11-27T21:30:00+00:00"
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `kind` | `held`, `approved`, `rejected` (not approved), `removed`, `published`, `unpublished` (by an admin), or `note` (a one-off message) |
+| `body` | Plain text; may contain line breaks |
+| `note` | The admin's own explanation, or `null`. Show it to the user when present. |
+| `from` | `"Admin (<name>)"`, or the site name for automatic messages |
+| `fix_id`, `fix_url`, `fix_status` | The fix it's about; `null` if none or if the fix was deleted |
+| `read` | Whether the user has opened Messages on the site since it arrived |
+
+Reading messages through the API **doesn't** mark them read. They're marked read when the user opens Messages on the site. Use `since_id` to avoid showing the same message twice.
 
 ---
 

@@ -40,6 +40,7 @@ mariadb -u <user> -p <database> < sql/migrations/002_api_default_status.sql
 mariadb -u <user> -p <database> < sql/migrations/003_ai_used.sql
 mariadb -u <user> -p <database> < sql/migrations/004_test_accounts.sql
 mariadb -u <user> -p <database> < sql/migrations/005_moderation.sql
+mariadb -u <user> -p <database> < sql/migrations/006_messages.sql
 ```
 
 ## Moderation
@@ -48,6 +49,13 @@ Submissions are checked against local slur lists in `app/moderation.php` (profan
 *Block* terms refuse the submission; *review* terms save it as a held draft that an admin must approve.
 Admins see both under **Review** (`/admin/review`), where they can also add their own block, review
 or allow terms.
+
+## Messages
+
+Users get messages from admins under **Messages** (unread count in the nav). Most are automatic:
+held for review, approved, not approved, removed, and published/unpublished by an admin. Admins can
+add a note when deciding a review item, and send one-off messages from **Users**. API clients can
+read them with `GET /api/messages` (see `docs/API.md`).
 
 ## API
 
