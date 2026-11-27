@@ -61,6 +61,31 @@ function count_published(): int
 }
 
 /** Full-text search with a LIKE fallback for short/rare terms. Returns [rows, total]. */
+/** InnoDB's built-in full-text stopwords; a "+word" on one of these would match nothing. */
+const FT_STOPWORDS = ['a', 'about', 'an', 'are', 'as', 'at', 'be', 'by', 'com', 'de', 'en', 'for', 'from', 'how',
+    'i', 'in', 'is', 'it', 'la', 'of', 'on', 'or', 'that', 'the', 'this', 'to', 'was', 'what', 'when', 'where',
+    'who', 'will', 'with', 'und', 'www'];
+
+/**
+ * Turns "php-fpm 502 bad gateway" into "+php* +fpm* +502* +bad* +gateway*" (every word required),
+ * skipping words the full-text index can't see (shorter than 3 chars, stopwords). '' if none left.
+ */
+function ft_all_terms_query(string $q): string
+{
+    preg_match_all('/[\p{L}\p{N}_]+/u', strtolower($q), $m);
+    $terms = [];
+    foreach ($m[0] as $w) {
+        if (strlen($w) >= 3 && !in_array($w, FT_STOPWORDS, true)) {
+            $terms[$w] = '+' . $w . '*';
+        }
+    }
+    return implode(' ', array_slice($terms, 0, 12));
+}
+
+/**
+ * Returns [rows, total, totalMatchingAllWords]. Results containing every search word come first,
+ * then the rest by relevance (title matches weighted x3).
+ */
 function search_fixes(string $q, int $limit, int $offset): array
 {
     $pdo = db();
@@ -69,20 +94,33 @@ function search_fixes(string $q, int $limit, int $offset): array
     $total = (int)$st->fetchColumn();
 
     if ($total > 0) {
-        $st = $pdo->prepare('SELECT ' . FIX_LIST_COLS . ",
+        $all = ft_all_terms_query($q);
+        $allTotal = 0;
+        $allExpr = '0';
+        $params = [];
+        if ($all !== '') {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM fixes WHERE status = 'published' AND MATCH(title, summary, body_text) AGAINST (? IN BOOLEAN MODE)");
+            $st->execute([$all]);
+            $allTotal = min($total, (int)$st->fetchColumn());
+            if ($allTotal > 0) {
+                $allExpr = '(MATCH(f.title, f.summary, f.body_text) AGAINST (? IN BOOLEAN MODE) > 0)';
+                $params[] = $all;
+            }
+        }
+        $st = $pdo->prepare('SELECT ' . FIX_LIST_COLS . ", $allExpr AS has_all,
                 (MATCH(f.title) AGAINST (? IN NATURAL LANGUAGE MODE) * 3
                  + MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)) AS score
             FROM fixes f LEFT JOIN users u ON u.id = f.user_id
             WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)
-            ORDER BY score DESC, f.published_at DESC LIMIT ? OFFSET ?");
-        $st->execute([$q, $q, $q, $limit, $offset]);
-        return [attach_tags($st->fetchAll()), $total];
+            ORDER BY has_all DESC, score DESC, f.published_at DESC LIMIT ? OFFSET ?");
+        $st->execute([...$params, $q, $q, $q, $limit, $offset]);
+        return [attach_tags($st->fetchAll()), $total, $allTotal];
     }
 
     // Fallback: every term must appear somewhere (handles "7.2", "lp", etc.)
     $terms = array_slice(array_filter(preg_split('/\s+/', $q) ?: [], fn($t) => $t !== ''), 0, 8);
     if (!$terms) {
-        return [[], 0];
+        return [[], 0, 0];
     }
     $where = [];
     $params = [];
@@ -98,7 +136,7 @@ function search_fixes(string $q, int $limit, int $offset): array
     $st = $pdo->prepare('SELECT ' . FIX_LIST_COLS . " FROM fixes f LEFT JOIN users u ON u.id = f.user_id
         WHERE $cond ORDER BY f.published_at DESC LIMIT ? OFFSET ?");
     $st->execute([...$params, $limit, $offset]);
-    return [attach_tags($st->fetchAll()), $total];
+    return [attach_tags($st->fetchAll()), $total, $total]; // every term required, so all match
 }
 
 function find_tag(string $slug): ?array
@@ -126,6 +164,13 @@ function all_tags_with_counts(int $limit = 500): array
         GROUP BY t.id ORDER BY n DESC, t.name LIMIT ?");
     $st->execute([$limit]);
     return $st->fetchAll();
+}
+
+/** Number of tags with at least one published fix. */
+function count_tags(): int
+{
+    return (int)db()->query("SELECT COUNT(DISTINCT ft.tag_id) FROM fix_tags ft
+        JOIN fixes f ON f.id = ft.fix_id AND f.status = 'published'")->fetchColumn();
 }
 
 function parse_tags(string $raw): array

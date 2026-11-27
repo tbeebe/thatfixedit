@@ -229,21 +229,44 @@ function abort(int $code, string $message = ''): never
     ], ['title' => $titles[$code] ?? 'Error', 'robots' => 'noindex']);
 }
 
-function pagination(int $page, int $total, int $perPage, string $baseQuery): string
+/**
+ * Numbered pager: "← Newer  1 … 4 5 [6] 7 8 … 40  Older →".
+ * $labels = [prev, next], e.g. ['Previous', 'Next'] where results aren't date-ordered.
+ */
+function pagination(int $page, int $total, int $perPage, string $baseQuery, array $labels = ['Newer', 'Older']): string
 {
-    $pages = (int)ceil($total / $perPage);
+    $pages = min(1000, (int)ceil($total / $perPage));
     if ($pages <= 1) {
         return '';
     }
     $sep = $baseQuery === '' ? '?' : '?' . $baseQuery . '&';
+    $href = fn(int $p) => e($p === 1 ? ($baseQuery === '' ? '?' : '?' . $baseQuery) : $sep . 'page=' . $p);
+
+    $show = array_unique(array_filter(
+        [1, 2, $page - 2, $page - 1, $page, $page + 1, $page + 2, $pages - 1, $pages],
+        fn($p) => $p >= 1 && $p <= $pages
+    ));
+    sort($show);
+
     $h = '<nav class="pager" aria-label="Pagination">';
-    if ($page > 1) {
-        $h .= '<a href="' . e($sep . 'page=' . ($page - 1)) . '" rel="prev">&larr; Newer</a>';
+    $h .= $page > 1
+        ? '<a class="pager-step" href="' . $href($page - 1) . '" rel="prev">&larr; ' . e($labels[0]) . '</a>'
+        : '<span class="pager-step" aria-hidden="true"></span>';
+    $h .= '<span class="pager-pages">';
+    $last = 0;
+    foreach ($show as $p) {
+        if ($p > $last + 1) {
+            $h .= '<span class="pager-gap">…</span>';
+        }
+        $h .= $p === $page
+            ? '<span class="pager-num current" aria-current="page">' . $p . '</span>'
+            : '<a class="pager-num" href="' . $href($p) . '" aria-label="Page ' . $p . '">' . $p . '</a>';
+        $last = $p;
     }
-    $h .= '<span>Page ' . $page . ' of ' . $pages . '</span>';
-    if ($page < $pages) {
-        $h .= '<a href="' . e($sep . 'page=' . ($page + 1)) . '" rel="next">Older &rarr;</a>';
-    }
+    $h .= '</span>';
+    $h .= $page < $pages
+        ? '<a class="pager-step" href="' . $href($page + 1) . '" rel="next">' . e($labels[1]) . ' &rarr;</a>'
+        : '<span class="pager-step" aria-hidden="true"></span>';
     return $h . '</nav>';
 }
 

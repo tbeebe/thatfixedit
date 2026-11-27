@@ -6,6 +6,12 @@ function current_page(): int
     return max(1, min(1000, (int)($_GET['page'] ?? 1)));
 }
 
+/** Allowed "results per page" choices on search; the first is the default. */
+const SEARCH_PER_PAGE = [25, 50, 75, 100];
+
+/** Topics shown on /tags before "Show all". */
+const TAGS_TOP = 100;
+
 /* ======================= public pages ======================= */
 
 function page_home(): never
@@ -39,14 +45,21 @@ function page_home(): never
 function page_search(): never
 {
     $q = trim(substr((string)($_GET['q'] ?? ''), 0, 200));
-    $per = (int)config('per_page');
+    $per = (int)($_GET['n'] ?? SEARCH_PER_PAGE[0]);
+    if (!in_array($per, SEARCH_PER_PAGE, true)) {
+        $per = SEARCH_PER_PAGE[0];
+    }
     $page = current_page();
-    [$fixes, $total] = $q === '' ? [[], 0] : search_fixes($q, $per, ($page - 1) * $per);
+    [$fixes, $total, $allTotal] = $q === '' ? [[], 0, 0] : search_fixes($q, $per, ($page - 1) * $per);
+    $base = 'q=' . rawurlencode($q) . ($per !== SEARCH_PER_PAGE[0] ? "&n=$per" : '');
     render('search', [
         'q' => $q,
         'fixes' => $fixes,
         'total' => $total,
-        'pager' => pagination($page, $total, $per, 'q=' . rawurlencode($q)),
+        'allTotal' => $allTotal,
+        'per' => $per,
+        'page' => $page,
+        'pager' => pagination($page, $total, $per, $base, ['Previous', 'Next']),
     ], [
         'title'  => $q === '' ? 'Search' : "Search: $q",
         'robots' => 'noindex, follow',
@@ -94,10 +107,22 @@ function page_fix(string $id, string $slug = ''): never
 
 function page_tags(): never
 {
-    render('tags', ['tags' => all_tags_with_counts()], [
+    $showAll = isset($_GET['all']);
+    $tags = all_tags_with_counts($showAll ? 5000 : TAGS_TOP);
+    $sort = ($_GET['sort'] ?? '') === 'name' ? 'name' : 'count';
+    if ($sort === 'name') {
+        usort($tags, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+    }
+    render('tags', [
+        'tags' => $tags,
+        'showAll' => $showAll,
+        'sort' => $sort,
+        'tagTotal' => count_tags(),
+    ], [
         'title' => 'All topics',
         'description' => 'Browse technical fixes by topic.',
         'canonical' => url('/tags'),
+        'robots' => ($showAll || $sort === 'name') ? 'noindex, follow' : null,
     ]);
 }
 

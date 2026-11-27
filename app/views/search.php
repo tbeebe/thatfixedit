@@ -1,15 +1,42 @@
-<?php /** @var string $q @var array $fixes @var int $total @var string $pager */ ?>
+<?php /** @var string $q @var array $fixes @var int $total @var int $allTotal @var int $per @var int $page @var string $pager */ ?>
 <h1>Search</h1>
 <form class="big-search" action="/search" method="get" role="search">
   <label class="sr-only" for="sq">Search fixes</label>
   <input id="sq" type="search" name="q" value="<?= e($q) ?>" placeholder="Describe the problem…" autofocus>
+  <?php if ($per !== SEARCH_PER_PAGE[0]): ?><input type="hidden" name="n" value="<?= $per ?>"><?php endif; ?>
   <button class="btn">Search</button>
 </form>
 <?php if ($q !== ''): ?>
-  <p class="result-count"><?= $total ?> result<?= $total === 1 ? '' : 's' ?> for <strong><?= e($q) ?></strong></p>
+  <div class="result-bar">
+    <p class="result-count">
+      <?php if ($total > 0): ?>
+        <?php $from = ($page - 1) * $per + 1; $to = min($total, $page * $per); ?>
+        <?php if ($from <= $total): ?><?= number_format($from) ?>–<?= number_format($to) ?> of <?php endif; ?>
+        <?= number_format($total) ?> result<?= $total === 1 ? '' : 's' ?> for <strong><?= e($q) ?></strong>
+        <?php if ($allTotal > 0 && $allTotal < $total): ?>
+          <span class="result-note">· <?= number_format($allTotal) ?> contain all your words and are listed first</span>
+        <?php endif; ?>
+      <?php else: ?>
+        0 results for <strong><?= e($q) ?></strong>
+      <?php endif; ?>
+    </p>
+    <?php if ($total > SEARCH_PER_PAGE[0]): ?>
+      <p class="per-page">Show
+        <?php foreach (SEARCH_PER_PAGE as $n): ?>
+          <?php if ($n === $per): ?>
+            <span class="current" aria-current="true"><?= $n ?></span>
+          <?php else: ?>
+            <a href="/search?q=<?= e(rawurlencode($q)) ?><?= $n !== SEARCH_PER_PAGE[0] ? '&amp;n=' . $n : '' ?>"><?= $n ?></a>
+          <?php endif; ?>
+        <?php endforeach; ?>
+        per page</p>
+    <?php endif; ?>
+  </div>
   <?php if ($fixes): ?>
     <?php require __DIR__ . '/_fix_list.php'; ?>
     <?= $pager ?>
+  <?php elseif ($total > 0): ?>
+    <p class="empty">That page is past the end of the results. <a href="/search?q=<?= e(rawurlencode($q)) ?>">Back to the first page</a>.</p>
   <?php else: ?>
     <p class="empty">Nothing matched. Try fewer or different words, or <a href="/tags">browse by topic</a>.</p>
   <?php endif; ?>
