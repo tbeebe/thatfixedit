@@ -227,12 +227,25 @@ function api_key_info(int $userId): ?array
     return $st->fetch() ?: null;
 }
 
+function api_default_status(int $userId): string
+{
+    $st = db()->prepare('SELECT api_default_status FROM users WHERE id = ?');
+    $st->execute([$userId]);
+    return $st->fetchColumn() === 'published' ? 'published' : 'draft';
+}
+
+function set_api_default_status(int $userId, string $status): void
+{
+    db()->prepare('UPDATE users SET api_default_status = ? WHERE id = ?')
+        ->execute([$status === 'published' ? 'published' : 'draft', $userId]);
+}
+
 function user_by_api_key(string $key): ?array
 {
     if (!preg_match('/^' . API_KEY_PREFIX . '[0-9a-f]{48}$/', $key)) {
         return null;
     }
-    $st = db()->prepare('SELECT id, username, display_name, is_admin FROM users WHERE api_key_hash = ?');
+    $st = db()->prepare('SELECT id, username, display_name, is_admin, api_default_status FROM users WHERE api_key_hash = ?');
     $st->execute([api_key_hash($key)]);
     $u = $st->fetch() ?: null;
     if ($u) {

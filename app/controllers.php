@@ -401,6 +401,7 @@ function page_account(?string $error = null): never
     render('account', [
         'error'  => $error,
         'apiKey' => api_key_info((int)$u['id']),
+        'apiDefaultStatus' => api_default_status((int)$u['id']),
         'newKey' => $newKey,
     ], ['title' => 'Account', 'robots' => 'noindex']);
 }
@@ -419,6 +420,14 @@ function do_account(): never
     if ($action === 'revoke_key') {
         revoke_api_key((int)$u['id']);
         flash('API key revoked.');
+        redirect('/account#api-key');
+    }
+    if ($action === 'api_prefs') {
+        $status = ($_POST['api_default_status'] ?? '') === 'published' ? 'published' : 'draft';
+        set_api_default_status((int)$u['id'], $status);
+        flash($status === 'published'
+            ? 'New API submissions will now go live automatically.'
+            : 'New API submissions will now be saved as drafts for you to review.');
         redirect('/account#api-key');
     }
 

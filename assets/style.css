@@ -195,3 +195,8 @@ th { background: var(--code-bg); }
 .api-help summary { cursor: pointer; color: var(--brand); }
 .api-help .code pre { font-size: .8rem; }
 .small { font-size: .85rem; }
+.api-prefs { margin: 16px 0 6px; gap: 10px; }
+.api-prefs fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px 12px; margin: 0; }
+.api-prefs legend { font-weight: 600; padding: 0 4px; }
+.form label.radio-option { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0; }
+.radio-option input { margin-top: 5px; }

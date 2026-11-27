@@ -28,6 +28,7 @@ Plain PHP 8 + MariaDB + Apache. No framework, no build step.
 Apply any new files in `sql/migrations/` in order (they are safe to re-run):
 ```sh
 mariadb -u <user> -p <database> < sql/migrations/001_api_keys.sql
+mariadb -u <user> -p <database> < sql/migrations/002_api_default_status.sql
 ```
 
 ## API
@@ -38,8 +39,8 @@ Send it as `Authorization: Bearer <key>` (or `X-API-Key: <key>`).
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/me` | Returns the key owner's username — use to test a key |
-| `POST /api/fixes` | Create a fix from JSON (see below). Defaults to `draft` |
+| `GET /api/me` | Returns the key owner's username and `default_status` — use to test a key |
+| `POST /api/fixes` | Create a fix from JSON (see below). Returns the new page's URL |
 
 ```json
 {
@@ -55,7 +56,31 @@ Send it as `Authorization: Bearer <key>` (or `X-API-Key: <key>`).
 }
 ```
 
-Returns `201` with `id`, `url`, `edit_url` and any private-info `warnings`. Publishing (`"status": "published"`) is refused with `422` if the private-info scan finds something, unless `"ack_sensitive": true` is sent. Failed key attempts are rate-limited per IP.
+Only `title`, `summary` and at least one user + one assistant message are required. `role` may be `user` or `assistant` (`claude` is accepted too).
+
+Returns `201`, a `Location` header with the new page's URL, and:
+```json
+{
+  "id": 12,
+  "url": "https://thatfixedit.info/fix/12-how-do-i-change-the-driver-for-an-aix-7-2-print-queue",
+  "edit_url": "https://thatfixedit.info/fix/12/edit",
+  "status": "draft",
+  "message": "Saved as draft: https://... Your account saves API submissions as drafts. ...",
+  "draft_reason": "Your account saves API submissions as drafts. Review and publish it on the site.",
+  "warnings": []
+}
+```
+
+**Draft vs. live** is controlled per user on the Account page ("Save as a draft", the default, or "Publish automatically"):
+
+| Account setting | Request | Result |
+|---|---|---|
+| Save as a draft | anything | `draft` (a client can't skip the review step) |
+| Publish automatically | no `status` / `"published"` | `published` |
+| Publish automatically | `"status": "draft"` | `draft` |
+| Publish automatically | private-info scan finds something | `draft` + `warnings`, unless `"ack_sensitive": true` |
+
+Errors return JSON `{"error": "...", "errors": [...]}` with `401` (missing/invalid key), `415` (not JSON), `422` (validation) or `429` (too many bad keys). Draft URLs are only viewable by their owner (and admins) while logged in.
 
 ## Layout
 

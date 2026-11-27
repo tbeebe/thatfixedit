@@ -72,6 +72,7 @@ function api_me(): never
         'username' => $u['username'],
         'display_name' => $u['display_name'],
         'is_admin' => (bool)$u['is_admin'],
+        'default_status' => $u['api_default_status'],
     ]);
 }
 
@@ -81,10 +82,15 @@ function api_me(): never
  *   "title": "How do I ...?",
  *   "summary": "What fixed it (markdown)",
  *   "tags": ["AIX", "printing"]          // or "AIX, printing"
- *   "status": "draft" | "published",     // default: draft
- *   "ack_sensitive": false,              // required true to publish when the private-info scan finds something
+ *   "status": "draft" | "published",     // optional; see below
+ *   "ack_sensitive": false,              // true = publish even if the private-info scan finds something
  *   "messages": [ {"role": "user"|"assistant", "content": "..."}, ... ]
  * }
+ *
+ * Final status is decided by the user's account setting:
+ *   - account = draft:     always draft (the site-side review step can't be skipped by a client)
+ *   - account = published: published, unless the request says "draft", or the private-info
+ *                          scan flags something and ack_sensitive isn't true (then draft + warnings)
  */
 function api_create_fix(): never
 {
@@ -104,7 +110,7 @@ function api_create_fix(): never
         'title'   => trim(preg_replace('/\s+/u', ' ', (string)($in['title'] ?? '')) ?? ''),
         'summary' => trim(str_replace("\r\n", "\n", (string)($in['summary'] ?? ''))),
         'tags'    => is_array($tags) ? implode(',', array_map('strval', $tags)) : (string)$tags,
-        'status'  => ($in['status'] ?? 'draft') === 'published' ? 'published' : 'draft',
+        'status'  => 'draft', // decided below
         'messages' => [],
     ];
     foreach ((array)($in['messages'] ?? []) as $m) {
@@ -123,17 +129,37 @@ function api_create_fix(): never
         api_error(422, 'Validation failed.', ['errors' => $errors]);
     }
     $warnings = fix_sensitive_scan($data);
-    if ($warnings && $data['status'] === 'published' && empty($in['ack_sensitive'])) {
-        api_error(422, 'Possible private information found. Remove it, save as a draft, or resend with "ack_sensitive": true.', ['warnings' => $warnings]);
+    $requested = isset($in['status']) ? (string)$in['status'] : null;
+    if ($requested !== null && !in_array($requested, ['draft', 'published'], true)) {
+        api_error(422, 'Validation failed.', ['errors' => ['"status" must be "draft" or "published".']]);
+    }
+
+    // Decide the final status and explain it to the client.
+    if ($u['api_default_status'] !== 'published') {
+        $data['status'] = 'draft';
+        $reason = 'Your account saves API submissions as drafts. Review and publish it on the site.';
+    } elseif ($requested === 'draft') {
+        $data['status'] = 'draft';
+        $reason = 'Saved as a draft because the request asked for one.';
+    } elseif ($warnings && empty($in['ack_sensitive'])) {
+        $data['status'] = 'draft';
+        $reason = 'Saved as a draft because it may contain private information (see warnings). Fix it on the site, or resend with "ack_sensitive": true.';
+    } else {
+        $data['status'] = 'published';
+        $reason = null;
     }
 
     $id = save_fix(null, (int)$u['id'], $data);
     $fix = find_fix($id);
+    $fixUrl = url(fix_url($fix));
+    header('Location: ' . $fixUrl);
     json_out([
         'id' => $id,
-        'status' => $fix['status'],
-        'url' => url(fix_url($fix)),
+        'url' => $fixUrl,
         'edit_url' => url('/fix/' . $id . '/edit'),
+        'status' => $fix['status'],
+        'message' => $fix['status'] === 'published' ? "Published: $fixUrl" : "Saved as draft: $fixUrl. $reason",
+        'draft_reason' => $reason,
         'warnings' => $warnings,
     ], 201);
 }

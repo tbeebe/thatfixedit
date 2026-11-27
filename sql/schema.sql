@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
     api_key_prefix       VARCHAR(16) NULL,      -- first chars, for display ("tfi_1a2b3c4d…")
     api_key_created_at   DATETIME    NULL,
     api_key_last_used_at DATETIME    NULL,
+    api_default_status   ENUM('draft','published') NOT NULL DEFAULT 'draft',  -- what API submissions become
     is_admin       TINYINT(1)   NOT NULL DEFAULT 0,
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at  DATETIME     NULL,

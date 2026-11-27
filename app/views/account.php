@@ -1,10 +1,10 @@
-<?php /** @var ?string $error @var ?array $apiKey @var ?string $newKey */ $u = current_user(); ?>
+<?php /** @var ?string $error @var ?array $apiKey @var ?string $newKey @var string $apiDefaultStatus */ $u = current_user(); ?>
 <section class="card narrow-card wide-card">
   <h1>Account</h1>
   <p class="muted">Logged in as <strong><?= e($u['username']) ?></strong> (shown publicly as “<?= e($u['display_name']) ?>”).</p>
 
   <h2 id="api-key">API key</h2>
-  <p class="muted">Lets tools and scripts post fixes as you. Keep it private, like a password. Fixes posted through the API are saved as drafts unless the request says otherwise.</p>
+  <p class="muted">Lets tools and scripts (like a Claude skill) post fixes as you. Keep it private, like a password.</p>
 
   <?php if ($newKey): ?>
     <div class="key-reveal" role="alert">
@@ -37,11 +37,29 @@
     </form>
   <?php endif; ?>
 
+  <form method="post" action="/account" class="form api-prefs">
+    <?= csrf_field() ?><input type="hidden" name="action" value="api_prefs">
+    <fieldset>
+      <legend>When a fix is submitted through the API</legend>
+      <label class="check radio-option">
+        <input type="radio" name="api_default_status" value="draft" <?= $apiDefaultStatus !== 'published' ? 'checked' : '' ?>>
+        <span><strong>Save as a draft</strong> <span class="muted">(recommended)</span><br>
+        <small class="muted">You review it on the site and publish it yourself. Drafts are listed under <a href="/my">My fixes</a>.</small></span>
+      </label>
+      <label class="check radio-option">
+        <input type="radio" name="api_default_status" value="published" <?= $apiDefaultStatus === 'published' ? 'checked' : '' ?>>
+        <span><strong>Publish automatically</strong><br>
+        <small class="muted">New entries go live right away, unless the tool asks for a draft or the private-info check flags something.</small></span>
+      </label>
+    </fieldset>
+    <div><button class="btn btn-small">Save setting</button></div>
+  </form>
+
   <details class="api-help">
     <summary>How to use it</summary>
     <p>Send the key in an <code>Authorization</code> header. Check that it works:</p>
     <div class="code"><pre><code>curl -H "Authorization: Bearer YOUR_KEY" <?= e(url('/api/me')) ?></code></pre></div>
-    <p>Post a fix (saved as a draft for you to review):</p>
+    <p>Post a fix. The response includes the new page’s <code>url</code> and its <code>status</code>:</p>
     <div class="code"><pre><code>curl -X POST <?= e(url('/api/fixes')) ?> \
   -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
@@ -49,7 +67,6 @@
     "title": "How do I change the driver for an AIX 7.2 print queue?",
     "summary": "Recreate the virtual printer with mkvirprt -t &lt;model&gt;.",
     "tags": ["AIX", "printing"],
-    "status": "draft",
     "messages": [
       {"role": "user", "content": "How do I change the driver..."},
       {"role": "assistant", "content": "On AIX 7.2 the driver is tied to..."}
