@@ -345,6 +345,18 @@ function scan_is_doc_placeholder(string $label, string $value): bool
     return false;
 }
 
+/** Length in characters (not bytes) of a UTF-8 string. */
+function char_len(string $s): int
+{
+    return (int)iconv_strlen($s, 'UTF-8');
+}
+
+/** The first $n characters of a UTF-8 string, never splitting a character. */
+function char_cut(string $s, int $n): string
+{
+    return char_len($s) <= $n ? $s : (string)iconv_substr($s, 0, $n, 'UTF-8');
+}
+
 /** Keeps only the last 4 digits: "•••• 1111". */
 function scan_mask(string $digits): string
 {

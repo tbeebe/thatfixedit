@@ -362,7 +362,7 @@ function clean_fix_data(array $data): array
     if (isset($data['script'])) {
         // keep the first line's indentation; drop blank lines around the script
         $data['script']['code'] = rtrim(preg_replace('/^(\s*\n)+/', '', clean_fix_text($data['script']['code'])) ?? '');
-        $data['script']['name'] = substr(trim(clean_fix_text($data['script']['name'])), 0, 150);
+        $data['script']['name'] = char_cut(trim(clean_fix_text($data['script']['name'])), 150);
     }
     $data['messages'] = array_values(array_filter($data['messages'], fn($m) => $m['content'] !== ''));
     return $data;
@@ -374,10 +374,10 @@ function validate_fix_data(array $data): array
     $errors = [];
     if ($data['title'] === '') {
         $errors[] = 'Give it a title — ideally the question as someone would search for it.';
-    } elseif (strlen($data['title']) > 200) {
+    } elseif (char_len($data['title']) > 200) {
         $errors[] = 'Title is too long (200 characters max).';
     }
-    if (strlen((string)($data['ai_used'] ?? '')) > 60) {
+    if (char_len((string)($data['ai_used'] ?? '')) > 60) {
         $errors[] = '"AI used" is too long (60 characters max).';
     }
     $isScript = ($data['kind'] ?? 'chat') === 'script';
@@ -386,20 +386,20 @@ function validate_fix_data(array $data): array
             ? 'Add a description: what the script does and when you\'d use it. It\'s what readers (and Google) see first.'
             : '"The Fix" summary is required — it\'s what readers (and Google) see first.';
     }
-    if (strlen($data['summary']) > 60_000) {
-        $errors[] = ($isScript ? 'Description' : '"The Fix" summary') . ' is too long (60,000 characters max). Put long output in the conversation instead.';
+    if (strlen($data['summary']) > 60_000) { // bytes: the column holds 64 KB
+        $errors[] = ($isScript ? 'Description' : '"The Fix" summary') . ' is too long (60,000 bytes max, about 60,000 characters of English). Put long output in the conversation instead.';
     }
     if ($isScript) {
         if (trim($data['script']['code']) === '') {
             $errors[] = 'Paste the script.';
         } elseif (strlen($data['script']['code']) > 1_000_000) {
-            $errors[] = 'Script is too large (1 MB max).';
+            $errors[] = 'Script is too large (1,000,000 bytes max).';
         }
     } elseif (count($data['messages']) < 2) {
         $errors[] = 'Add at least one question and one answer to the conversation.';
     }
     if (strlen(implode('', array_column($data['messages'], 'content'))) > 2_000_000) {
-        $errors[] = 'Conversation is too large (2 MB max).';
+        $errors[] = 'Conversation is too large (2,000,000 bytes max).';
     }
     return $errors;
 }

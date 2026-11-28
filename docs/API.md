@@ -199,7 +199,11 @@ Marks messages read, the same as opening Messages on the site. Send one of:
 { "all": true }
 ```
 
-`ids` marks those messages; `up_to_id` marks every message with that `id` or lower (handy after showing a page of messages newest-first); `all` marks everything. IDs that aren't yours are ignored.
+- `ids`: a non-empty list of message IDs. IDs that aren't yours are ignored.
+- `up_to_id`: marks every message with that `id` or lower (handy after showing a page of messages newest-first). A whole number, `0` or more; `0` marks nothing.
+- `all`: must be `true`.
+
+Anything else gets `422` with a message saying which field is wrong.
 
 ```json
 { "marked": 2, "unread": 0 }
@@ -222,11 +226,13 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 ```
 
 <a id="idempotency-key"></a>
-**`Idempotency-Key` (optional).** A unique value you choose for this submission, 8–100 visible ASCII characters; a UUID is ideal. If the request times out or the connection drops, resend it **with the same key and the same body**, and you'll get the original response back instead of a second fix:
+**`Idempotency-Key` (optional).** A unique value you choose for this submission, 8–100 visible ASCII characters; a UUID is ideal. If the request times out or the connection drops, resend it **with the same key and the same body**. If the first attempt succeeded, you get its response back instead of a second fix.
 
-- **Same key, same body, within 24 hours:** the first response is replayed exactly (same status and body, including errors), with the header `Idempotent-Replayed: true`.
-- **Same key, different body:** `422` with `"code": "idempotency_key_reused"`. Use a new key for a new submission.
-- **Same key while the first request is still being processed:** `409` with `"code": "request_in_progress"`. Wait a moment and retry.
+- **Keys belong to the user.** Two users can't collide, even with the same key.
+- **Only successful responses are stored** (`201`, or `200` for a [script re-import](#script-entries)), for 24 hours. A retry with the same key and body gets that response again, with the header `Idempotent-Replayed: true`.
+- **Errors are never stored.** After a `422` (validation, `blocked_content`), a `5xx`, or a dropped connection where nothing was saved, the key is free again: retrying with the same key runs the request again. You never have to switch keys because of an error. Requests refused before they're processed (`400`, `401`, `413`, `415`, `429`) don't use the key at all.
+- **Same key, different body, after a success:** `422` with `"code": "idempotency_key_reused"`. Use a new key for a new submission.
+- **Same key while the first request is still being processed:** `409` with `"code": "request_in_progress"`. Wait a moment and retry with the same key.
 - **No key:** every successful `POST` creates a new fix.
 
 **Request body**
@@ -259,7 +265,7 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `title` | string | **yes** | Max 200 characters (longer: `422`, not cut). Phrase it as the question someone would type into a search engine. It becomes the page title and URL slug. Whitespace is collapsed. |
-| `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. Max 60,000 characters (`422`). |
+| `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. Max 60,000 bytes (`422`). |
 | `messages` | array | **yes** (chats) | The conversation in order. **Rule:** after empty and whitespace-only messages are removed, at least **two** must remain. Roles aren't checked, so two `"user"` messages pass, but a useful page has at least one question and one answer. Not required for [script entries](#script-entries). |
 | `messages[].role` | string | **yes** | `"user"` for the person asking, `"assistant"` for the AI. `"claude"` is accepted as an alias for `"assistant"`. **Any other value is treated as `"user"`.** Put the AI's name in `ai_used`, not in `role`. |
 | `messages[].content` | string (Markdown) | **yes** | The message text. Messages that are empty or whitespace-only are silently dropped. |
@@ -341,8 +347,8 @@ A script entry is a standalone script with a description: for example, a script 
 | Field | Description |
 |---|---|
 | `summary` | Required. What the script does, when you'd use it, and how to run it (Markdown). |
-| `script.code` | Required. The script, max 1 MB (downloads are offered up to 100 KB). It goes through the private-info scan and the hate-speech filter like everything else. |
-| `script.filename` | Optional. Shown on the page and used as the download name, reduced to letters, digits, `-` and `_` plus an allowlisted extension (see [Code blocks and downloads](#code-blocks-and-downloads)). |
+| `script.code` | Required. The script, max 1,000,000 bytes (downloads are offered up to 100,000 bytes). It goes through the private-info scan and the hate-speech filter like everything else. |
+| `script.filename` | Optional, max 150 characters. Shown on the page as sent, and used for the download name after the cleanup described in [download names](#download-names). |
 | `script.language` | Optional. A language tag such as `bash` or `powershell`. If omitted, it's worked out from the filename, then from a `#!` line. Unknown languages are shown without a Download button. |
 | `messages` | Optional for scripts. If you have the AI conversation that produced the script, send it too and it's shown below the script. |
 | `ai_used` | `"Human-written"` for scripts people wrote themselves (`"human"`, `"none"` and `"by hand"` are accepted and stored as `"Human-written"`). Shown as "Written by a person". For AI-made scripts, name the AI as usual. |
@@ -597,17 +603,20 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 
 ## 7. Limits
 
-| Limit | Value | If exceeded |
-|---|---|---|
-| Request body | 3 MB (3,000,000 bytes) | `413`, `"code": "too_large"` |
-| Combined message content | 2 MB | `422` |
-| `script.code` | 1 MB | `422` |
-| `summary` | 60,000 characters | `422` |
-| `title` | 200 characters | `422` |
-| `ai_used` | 60 characters | `422` |
-| `source_ref` | 255 characters | `422` |
-| `tags` | 10 per fix, 50 characters each | No error: longer tags are cut, extra tags dropped |
-| Code block downloads | 100 KB per block | No Download button (still shown and copyable) |
+Sizes are measured in **bytes of UTF-8** where a limit protects storage, and in **characters** where it's about display. "MB" and "KB" here mean 1,000,000 and 1,000 bytes. In English text a character is one byte; accented letters take 2 bytes, most CJK characters 3, emoji 4.
+
+| Limit | Value | Unit | If exceeded |
+|---|---|---|---|
+| Request body | 3,000,000 | bytes (the raw JSON as sent) | `413`, `"code": "too_large"` |
+| Combined message content | 2,000,000 | bytes (all `messages[].content` added up) | `422` |
+| `script.code` | 1,000,000 | bytes | `422` |
+| `summary` | 60,000 | bytes | `422` |
+| `title` | 200 | characters | `422` |
+| `ai_used` | 60 | characters | `422` |
+| `source_ref` | 255 | characters | `422` |
+| `script.filename` | 150 | characters | No error: cut to 150 |
+| `tags` | 10 per fix, 50 each | characters | No error: longer tags are cut, extra tags dropped |
+| Code block downloads | 100,000 per block | bytes | No Download button (still shown and copyable) |
 | Failed key attempts | 24 per IP per 15 minutes | `429` until the window passes |
 
 There is currently no rate limit on successful requests, but please be reasonable: this is a small community site.
@@ -651,7 +660,17 @@ SELECT ...;
 ```
 ````
 
-`title="load_test.sql"` and `filename=load_test.sql` work too, and so does a fence with just the filename (```` ```load_test.sql ````), which takes the language from the extension. The name is reduced to letters, digits, `.`, `-` and `_`, and the **extension always comes from the language**, so a `bash` block named `setup.py` downloads as `setup.sh`.
+`title="load_test.sql"` and `filename=load_test.sql` work too, and so does a fence with just the filename (```` ```load_test.sql ````), which takes the language from the extension. A fence filename may contain letters, digits, `.`, `-` and `_` (up to 100 characters) and must start with a letter, digit or `_`.
+
+<a id="download-names"></a>
+**Download names.** Fence filenames and `script.filename` are cleaned up the same way:
+
+1. The extension is dropped and the rest is kept: `my.backup.sql` → `my.backup`.
+2. Every run of characters other than letters, digits, `-` and `_` becomes one `-`, leading and trailing `-`/`_` are trimmed, and it's cut to 60 characters: `my.backup` → `my-backup`.
+3. The **extension always comes from the block's language**, from the table below: `my-backup.sql`. So a `bash` block named `setup.py` downloads as `setup.sh`, and `clean.bat` downloads as `clean.bat.txt`.
+4. If nothing is left after step 2, the default `fix-123-2.ext` is used.
+
+The name shown on the page is the original, as sent.
 
 | Language tags | Downloaded as |
 |---|---|
@@ -662,7 +681,7 @@ SELECT ...;
 | `bat`, `cmd`, `vbscript`, `javascript`, `reg` | `.bat.txt`, `.js.txt`, …: Windows runs these on double-click, so `.txt` is added |
 | `html`, `svg` | not downloadable |
 
-(With a filename, `fix-123-2` is replaced by the file's name, e.g. `load_test.sql` or `clean.bat.txt`.)
+(With a filename, `fix-123-2` is replaced by the cleaned-up name: see [download names](#download-names).)
 
 No Download button is offered for a block that contains control characters, hidden bidirectional or zero-width Unicode characters, a long base64/hex run (a possible embedded binary), or more than 100 KB. Such blocks are still shown on the page and can be copied.
 
@@ -675,15 +694,15 @@ Blocks that do risky things get a **"Review before running"** note on the page: 
 ### curl
 
 ```bash
+KEY=$(uuidgen)   # once per submission; rerun only the curl line to retry safely
+
 curl -sS -X POST https://thatfixedit.info/api/fixes \
   -A "my-fix-uploader/1.0" \
   -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
   -H "Content-Type: application/json" \
-  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Idempotency-Key: $KEY" \
   --data @fix.json
 ```
-
-(To retry that exact submission safely, reuse the same key: generate it once, store it in a variable, then send.)
 
 ### Python (standard library only)
 
@@ -733,14 +752,20 @@ for w in result["warnings"]:
 
 ### Node.js (18+)
 
+Save as `submit.mjs` (an ES module, for top-level `await`).
+
 ```js
+import { randomUUID } from "node:crypto";
+
+const key = randomUUID(); // once per submission; reuse it if you retry this one
+
 const res = await fetch("https://thatfixedit.info/api/fixes", {
   method: "POST",
   headers: {
     Authorization: `Bearer ${process.env.THATFIXEDIT_API_KEY}`,
     "Content-Type": "application/json",
     "User-Agent": "my-fix-uploader/1.0",
-    "Idempotency-Key": crypto.randomUUID(), // reuse the same key if you retry this submission
+    "Idempotency-Key": key,
   },
   body: JSON.stringify({
     title: "How do I change the driver used for an AIX 7.2 print queue?",

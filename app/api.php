@@ -9,11 +9,17 @@ declare(strict_types=1);
 
 function json_out(array $data, int $code = 200): never
 {
-    if (!empty($GLOBALS['api_idem'])) { // remember the response for retries with the same Idempotency-Key
+    if (!empty($GLOBALS['api_idem'])) {
+        // Idempotency-Key: remember a successful response so a retry replays it; after any
+        // error, forget the key so a retry (e.g. after fixing a validation problem) runs again.
         [$uid, $key] = $GLOBALS['api_idem'];
         $GLOBALS['api_idem'] = null;
-        db()->prepare('UPDATE api_idempotency SET status_code = ?, response = ? WHERE user_id = ? AND idem_key = ?')
-            ->execute([$code, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $uid, $key]);
+        if ($code >= 200 && $code < 300) {
+            db()->prepare('UPDATE api_idempotency SET status_code = ?, response = ? WHERE user_id = ? AND idem_key = ?')
+                ->execute([$code, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $uid, $key]);
+        } else {
+            db()->prepare('DELETE FROM api_idempotency WHERE user_id = ? AND idem_key = ? AND status_code IS NULL')->execute([$uid, $key]);
+        }
     }
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
@@ -126,10 +132,16 @@ function api_messages_read(): never
         $n = $before;
     } elseif (isset($in['ids']) && is_array($in['ids']) && $in['ids'] && array_filter($in['ids'], 'is_int') === $in['ids']) {
         $n = mark_messages_read_where($uid, $in['ids']);
-    } elseif (isset($in['up_to_id']) && is_int($in['up_to_id']) && $in['up_to_id'] > 0) {
-        $n = mark_messages_read_where($uid, [], $in['up_to_id']);
+    } elseif (array_key_exists('up_to_id', $in) && is_int($in['up_to_id']) && $in['up_to_id'] >= 0) {
+        $n = $in['up_to_id'] === 0 ? 0 : mark_messages_read_where($uid, [], $in['up_to_id']);
+    } elseif (array_key_exists('up_to_id', $in)) {
+        api_error(422, 'Validation failed.', ['errors' => ['"up_to_id" must be a whole number, 0 or more (0 marks nothing).']]);
+    } elseif (array_key_exists('ids', $in)) {
+        api_error(422, 'Validation failed.', ['errors' => ['"ids" must be a non-empty list of whole numbers, e.g. [41, 42].']]);
+    } elseif (array_key_exists('all', $in)) {
+        api_error(422, 'Validation failed.', ['errors' => ['"all" must be true.']]);
     } else {
-        api_error(422, 'Validation failed.', ['errors' => ['Send {"ids": [1, 2]}, {"up_to_id": 42} or {"all": true}.']]);
+        api_error(422, 'Validation failed.', ['errors' => ['Send {"ids": [41, 42]}, {"up_to_id": 42} or {"all": true}.']]);
     }
     $st = db()->prepare('SELECT COUNT(*) FROM user_messages WHERE user_id = ? AND read_at IS NULL');
     $st->execute([$uid]);
@@ -269,10 +281,12 @@ function api_own_fix(array $u, string $id): array
 }
 
 /**
- * Idempotency-Key for POST /api/fixes. First request with a key: runs normally and its response is
- * stored. Retry with the same key and body within 24 hours: the stored response is replayed
- * (header Idempotent-Replayed: true), so a timeout can be retried without creating a duplicate.
- * Same key, different body: 422. Same key while the first is still running: 409.
+ * Idempotency-Key for POST /api/fixes (keys are per user). Only successful responses (2xx) are
+ * stored: a retry with the same key and body within 24 hours replays it (header
+ * Idempotent-Replayed: true), so a timeout can be retried without creating a duplicate. Errors
+ * aren't stored, so the key can be retried after them. Requests refused before this point (401,
+ * 400, 413, 415, 429) never touch the key. Same key + different body after a success: 422.
+ * Same key while the first is still running: 409.
  */
 function api_idempotency_begin(array $u): void
 {
@@ -530,7 +544,7 @@ function api_create_fix(): never
     if ($sourceRef !== '' && $data['kind'] !== 'script') {
         api_error(422, 'Validation failed.', ['errors' => ['"source_ref" is only supported for script entries ("kind": "script").']]);
     }
-    if (strlen($sourceRef) > 255) {
+    if (char_len($sourceRef) > 255) {
         api_error(422, 'Validation failed.', ['errors' => ['"source_ref" is too long (255 characters max).']]);
     }
     $data = clean_fix_data($data);
