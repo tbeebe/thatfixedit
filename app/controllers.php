@@ -922,7 +922,7 @@ function do_code_download(string $id, string $n): never
         abort(404);
     }
     $body = rtrim($block['code'], "\n") . "\n";
-    $file = code_filename((int)$fix['id'], (int)$n, $chk['ext'], (int)$n === fix_script_block_no($fix) ? $fix['script_name'] : null);
+    $file = code_filename((int)$fix['id'], (int)$n, $chk['ext'], (int)$n === fix_script_block_no($fix) ? $fix['script_name'] : ($block['name'] !== '' ? $block['name'] : null));
     header('Content-Type: text/plain; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $file . '"');
     header('Content-Length: ' . strlen($body));

@@ -286,7 +286,13 @@ function sensitive_scan(string $text): array
     $found = [];
     foreach ($checks as $label => $re) {
         if (preg_match_all($re, $text, $m)) {
-            $samples = array_slice(array_unique($m[0]), 0, 3);
+            // Placeholders reserved for documentation (RFC 5737 / 2606 / 6761) are what clients
+            // should redact *to*, so they never count: 192.0.2.x, user@example.com, host.example ...
+            $real = array_filter(array_unique($m[0]), fn($v) => !scan_is_doc_placeholder($label, $v));
+            if (!$real) {
+                continue;
+            }
+            $samples = array_slice($real, 0, 3);
             $found[] = $label . ': ' . implode(', ', array_map(fn($s) => truncate($s, 40), $samples));
         }
     }
@@ -320,6 +326,23 @@ function sensitive_scan(string $text): array
         }
     }
     return $found;
+}
+
+/**
+ * True for values reserved for documentation, which can't point at anything real:
+ * IPv4 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 (RFC 5737), and email domains
+ * example.com/.net/.org or anything under .example, .test, .invalid, .localhost (RFC 2606/6761).
+ */
+function scan_is_doc_placeholder(string $label, string $value): bool
+{
+    if ($label === 'IPv4 address') {
+        return (bool)preg_match('/^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$/', $value);
+    }
+    if ($label === 'email address') {
+        $domain = strtolower(substr($value, strrpos($value, '@') + 1));
+        return (bool)preg_match('/(^|\.)example\.(com|net|org)$|\.(example|test|invalid|localhost)$|^(example|test|invalid|localhost)$/', $domain);
+    }
+    return false;
 }
 
 /** Keeps only the last 4 digits: "•••• 1111". */

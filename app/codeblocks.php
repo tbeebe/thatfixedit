@@ -216,13 +216,14 @@ function fix_script_block_no(array $fix): int
 
 /**
  * Renders the fix's summary and messages through md() exactly as the page does, and
- * returns every code block in order (summary, script, messages): [['lang' => 'bash', 'code' => '…'], …] (1-based keys).
+ * returns every code block in order (summary, script, messages):
+ * [['lang' => 'bash', 'code' => '…', 'name' => 'setup.sh' or '' (from ```bash setup.sh)], …] (1-based keys).
  */
 function fix_code_blocks(array $fix, array $messages): array
 {
     $blocks = [];
-    $GLOBALS['md_code_hook'] = function (string $lang, string $code) use (&$blocks): string {
-        $blocks[count($blocks) + 1] = ['lang' => $lang, 'code' => $code];
+    $GLOBALS['md_code_hook'] = function (string $lang, string $code, string $name = '') use (&$blocks): string {
+        $blocks[count($blocks) + 1] = ['lang' => $lang, 'code' => $code, 'name' => $name];
         return '';
     };
     try {
@@ -246,13 +247,13 @@ function code_tools_begin(array $fix): void
     $scriptN = fix_script_block_no($fix);
     $scriptName = $fix['script_name'] ?? null;
     $n = 0;
-    $GLOBALS['md_code_hook'] = function (string $lang, string $code) use (&$n, $fixId, $scriptN, $scriptName): array {
+    $GLOBALS['md_code_hook'] = function (string $lang, string $code, string $name = '') use (&$n, $fixId, $scriptN, $scriptName): array {
         $n++;
         $tools = '';
         $before = '';
         $chk = code_download_check($lang, $code);
         if ($chk['ok']) {
-            $file = code_filename($fixId, $n, $chk['ext'], $n === $scriptN ? $scriptName : null);
+            $file = code_filename($fixId, $n, $chk['ext'], $n === $scriptN ? $scriptName : ($name !== '' ? $name : null));
             $tools = '<a class="code-btn dl-btn" href="/fix/' . $fixId . '/code/' . $n . '/' . e($file) . '" download="' . e($file)
                 . '" rel="nofollow" title="Download as ' . e($file) . ' (plain text)">Download</a>';
         } elseif ($chk['reason'] !== null) {

@@ -59,6 +59,21 @@ function mark_messages_read(int $userId): void
     db()->prepare('UPDATE user_messages SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL')->execute([$userId]);
 }
 
+/** Marks some of a user's messages read: given ids, or everything up to an id. Returns how many changed. */
+function mark_messages_read_where(int $userId, array $ids = [], int $upToId = 0): int
+{
+    if ($ids) {
+        $ids = array_slice(array_values(array_unique(array_map('intval', $ids))), 0, 500);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = db()->prepare("UPDATE user_messages SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL AND id IN ($in)");
+        $st->execute([$userId, ...$ids]);
+    } else {
+        $st = db()->prepare('UPDATE user_messages SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL AND id <= ?');
+        $st->execute([$userId, $upToId]);
+    }
+    return $st->rowCount();
+}
+
 /* ---------- the automated messages ---------- */
 
 function msg_fix_held(int $ownerId, int $fixId, string $title, array $terms, string $requested): void

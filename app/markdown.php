@@ -22,9 +22,15 @@ function md(string $src, int $headingShift = 2): string
         $line = $lines[$i];
 
         // Fenced code block
-        if (preg_match('/^\s*(`{3,}|~{3,})\s*([\w+#.-]*)/', $line, $m)) {
+        if (preg_match('/^\s*(`{3,}|~{3,})\s*([\w+#.-]*)(?:\s+(?:(?:title|file|filename)=)?["\']?(\w[\w.-]{0,99})["\']?)?/', $line, $m)) {
             $fence = $m[1];
             $lang = $m[2];
+            $fileName = $m[3] ?? '';
+            // ```load_test.sql : a filename where the language goes; the language comes from its extension
+            if ($fileName === '' && preg_match('/^\w[\w-]*\.[A-Za-z0-9]+$/', $lang) && function_exists('script_language')
+                && ($guess = script_language(null, $lang, '')) !== '') {
+                [$fileName, $lang] = [$lang, $guess];
+            }
             $code = [];
             $i++;
             while ($i < $n && !preg_match('/^\s*' . preg_quote($fence[0], '/') . '{' . strlen($fence) . ',}\s*$/', $lines[$i])) {
@@ -32,10 +38,12 @@ function md(string $src, int $headingShift = 2): string
                 $i++;
             }
             $i++; // closing fence
-            $label = $lang !== '' ? '<span class="code-lang">' . e($lang) . '</span>' : '';
+            $label = $lang !== '' || $fileName !== ''
+                ? '<span class="code-lang">' . e($lang) . ($fileName !== '' ? '<span class="code-file">' . ($lang !== '' ? ' · ' : '') . e($fileName) . '</span>' : '') . '</span>'
+                : '';
             // Optional hook (app/codeblocks.php): numbers blocks, adds a Download button / warnings
             $hook = $GLOBALS['md_code_hook'] ?? null;
-            $extra = $hook ? $hook($lang, implode("\n", $code)) : null;
+            $extra = $hook ? $hook($lang, implode("\n", $code), $fileName) : null;
             $tools = is_array($extra) && $extra['tools'] !== '' ? '<div class="code-tools">' . $extra['tools'] . '</div>' : '';
             $out[] = (is_array($extra) ? $extra['before'] : '')
                 . '<div class="code">' . $label . $tools . '<pre><code>' . e(implode("\n", $code)) . '</code></pre></div>';
