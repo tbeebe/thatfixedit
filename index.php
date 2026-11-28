@@ -47,7 +47,11 @@ $routes = [
     ['POST', '#^/admin/users$#',              'do_admin_users'],
 
     ['GET',  '#^/api/me$#',                   'api_me'],
+    ['GET',  '#^/api/fixes$#',                'api_list_fixes'],
     ['POST', '#^/api/fixes$#',                'api_create_fix'],
+    ['GET',  '#^/api/fixes/(\d+)$#',          'api_get_fix'],
+    ['PATCH', '#^/api/fixes/(\d+)$#',         'api_update_fix'],
+    ['DELETE', '#^/api/fixes/(\d+)$#',        'api_delete_fix'],
 ];
 
 try {

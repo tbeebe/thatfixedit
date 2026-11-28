@@ -105,6 +105,276 @@ function api_messages(): never
     ]);
 }
 
+/* ---------- shared request parsing ---------- */
+
+function api_json_body(): array
+{
+    if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') === false) {
+        api_error(415, 'Send the body as JSON with "Content-Type: application/json".');
+    }
+    $raw = file_get_contents('php://input', false, null, 0, 3_000_000);
+    $in = json_decode((string)$raw, true);
+    if (!is_array($in) || array_is_list($in) && $in !== []) {
+        api_error(400, 'Body is not valid JSON (expected an object).');
+    }
+    return $in;
+}
+
+/** [{"role", "content"}, ...] from a request, empty messages dropped. */
+function api_messages_input(mixed $list): array
+{
+    $out = [];
+    foreach ((array)$list as $m) {
+        if (!is_array($m)) {
+            continue;
+        }
+        $content = trim(str_replace("\r\n", "\n", (string)($m['content'] ?? '')));
+        if ($content === '') {
+            continue;
+        }
+        $role = strtolower((string)($m['role'] ?? 'user'));
+        $out[] = ['role' => in_array($role, ['assistant', 'claude'], true) ? 'assistant' : 'user', 'content' => $content];
+    }
+    return $out;
+}
+
+/**
+ * Fix fields from a request, on top of $base (a new form, or the stored fix for PATCH): only the
+ * fields present in the request change. "messages" and "status" are left to the caller.
+ */
+function api_fix_fields(array $in, array $base): array
+{
+    $data = $base;
+    if (array_key_exists('title', $in)) {
+        $data['title'] = trim(preg_replace('/\s+/u', ' ', (string)$in['title']) ?? '');
+    }
+    if (array_key_exists('summary', $in)) {
+        $data['summary'] = trim(str_replace("\r\n", "\n", (string)$in['summary']));
+    }
+    if (array_key_exists('tags', $in)) {
+        $data['tags'] = is_array($in['tags']) ? implode(',', array_map('strval', array_filter($in['tags'], 'is_scalar'))) : (string)$in['tags'];
+    }
+    if (array_key_exists('ai_used', $in)) {
+        $data['ai_used'] = normalize_ai_used(is_scalar($in['ai_used']) ? (string)$in['ai_used'] : null);
+    }
+    if (array_key_exists('kind', $in)) {
+        $data['kind'] = $in['kind'] === 'script' ? 'script' : 'chat';
+    } elseif (is_array($in['script'] ?? null)) {
+        $data['kind'] = 'script'; // sending a script implies a script entry
+    }
+    if (is_array($in['script'] ?? null)) {
+        $old = $base['script'] ?? ['code' => '', 'lang' => '', 'name' => ''];
+        $sc = $in['script'];
+        $code = array_key_exists('code', $sc) ? (string)$sc['code'] : $old['code'];
+        $name = array_key_exists('filename', $sc) ? (string)$sc['filename'] : (array_key_exists('name', $sc) ? (string)$sc['name'] : $old['name']);
+        // Language: as sent; else keep the old one unless the filename changed (then detect again)
+        $lang = array_key_exists('language', $sc) ? $sc['language']
+            : (array_key_exists('lang', $sc) ? $sc['lang'] : ($name === $old['name'] && $old['lang'] !== '' ? $old['lang'] : null));
+        $data['script'] = script_input(['code' => $code, 'name' => $name, 'lang' => is_scalar($lang) ? (string)$lang : null]);
+    }
+    return $data;
+}
+
+/** The API's view of a fix. $full adds the content (summary, messages, script). */
+function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = null): array
+{
+    $out = [
+        'id' => (int)$fix['id'],
+        'title' => $fix['title'],
+        'url' => url(fix_url($fix)),
+        'edit_url' => url('/fix/' . $fix['id'] . '/edit'),
+        'status' => $fix['status'],
+        'kind' => $fix['kind'],
+        'ai_used' => $fix['ai_used'],
+        'tags' => array_column($tags, 'name'),
+        'held_for_review' => $fix['moderation'] === 'held',
+        'source_ref' => $fix['source_ref'] ?? null,
+        'created_at' => iso_date($fix['created_at']),
+        'updated_at' => iso_date($fix['updated_at']),
+        'published_at' => $fix['published_at'] ? iso_date($fix['published_at']) : null,
+    ];
+    if ($full) {
+        $out['summary'] = $fix['summary'];
+        $out['script'] = $fix['kind'] === 'script'
+            ? ['code' => (string)$fix['script_code'], 'filename' => (string)$fix['script_name'], 'language' => (string)$fix['script_lang']]
+            : null;
+        $out['messages'] = array_map(fn($m) => ['role' => $m['role'], 'content' => $m['content']], $messages ?? fix_messages((int)$fix['id']));
+    }
+    return $out;
+}
+
+/** The caller's own fix, or 404 (also for other people's fixes, so IDs can't be probed). */
+function api_own_fix(array $u, string $id): array
+{
+    $fix = find_fix((int)$id);
+    if (!$fix || (int)$fix['user_id'] !== (int)$u['id']) {
+        api_error(404, 'No fix with that ID belongs to you.');
+    }
+    return $fix;
+}
+
+/* ---------- reading your fixes ---------- */
+
+/** GET /api/fixes[?status=draft|published][&kind=chat|script][&limit=50][&offset=0]: your own fixes, newest first. */
+function api_list_fixes(): never
+{
+    $u = api_user();
+    $where = ['f.user_id = ?'];
+    $params = [(int)$u['id']];
+    foreach (['status' => ['draft', 'published'], 'kind' => ['chat', 'script']] as $k => $allowed) {
+        if (isset($_GET[$k]) && $_GET[$k] !== '') {
+            if (!in_array($_GET[$k], $allowed, true)) {
+                api_error(422, "\"$k\" must be \"" . implode('" or "', $allowed) . '".');
+            }
+            $where[] = "f.$k = ?";
+            $params[] = $_GET[$k];
+        }
+    }
+    if (isset($_GET['source_ref']) && is_string($_GET['source_ref'])) {
+        $where[] = 'f.source_ref = ?';
+        $params[] = $_GET['source_ref'];
+    }
+    $limit = max(1, min(100, (int)($_GET['limit'] ?? 50)));
+    $offset = max(0, (int)($_GET['offset'] ?? 0));
+    $cond = implode(' AND ', $where);
+    $st = db()->prepare("SELECT COUNT(*) FROM fixes f WHERE $cond");
+    $st->execute($params);
+    $total = (int)$st->fetchColumn();
+    $st = db()->prepare("SELECT f.*, u.display_name AS author FROM fixes f LEFT JOIN users u ON u.id = f.user_id
+        WHERE $cond ORDER BY f.updated_at DESC, f.id DESC LIMIT ? OFFSET ?");
+    $st->execute([...$params, $limit, $offset]);
+    $rows = $st->fetchAll();
+    $tags = tags_for(array_column($rows, 'id'));
+    json_out([
+        'total' => $total,
+        'limit' => $limit,
+        'offset' => $offset,
+        'next_offset' => $offset + count($rows) < $total ? $offset + count($rows) : null,
+        'fixes' => array_map(fn($f) => api_fix_out($f, $tags[$f['id']] ?? [], false), $rows),
+    ]);
+}
+
+/** GET /api/fixes/{id}: one of your fixes, with its content, in the same shape you send. */
+function api_get_fix(string $id): never
+{
+    $fix = api_own_fix(api_user(), $id);
+    json_out(api_fix_out($fix, tags_for([$fix['id']])[$fix['id']] ?? [], true));
+}
+
+/* ---------- changing your fixes ---------- */
+
+/**
+ * PATCH /api/fixes/{id}  (JSON body): change only the fields you send. Same fields as POST,
+ * plus "if_updated_at" (refuse with 409 if the fix changed since you read it).
+ *   - "messages" replaces the whole conversation; "script" fields merge into the current script.
+ *   - status: omitted = keep. Publishing a draft follows the account setting, like POST.
+ *   - the result goes through the same checks as a new fix; a published fix that now trips the
+ *     private-info scan (without ack_sensitive) or the slur filter goes back to draft.
+ */
+function api_update_fix(string $id): never
+{
+    $u = api_user();
+    $fix = api_own_fix($u, $id);
+    $in = api_json_body();
+
+    if (isset($in['if_updated_at'])) {
+        $want = is_string($in['if_updated_at']) ? strtotime($in['if_updated_at']) : false;
+        if ($want === false) {
+            api_error(422, 'Validation failed.', ['errors' => ['"if_updated_at" must be a date like the "updated_at" you received.']]);
+        }
+        if ($want !== strtotime($fix['updated_at'])) {
+            api_error(409, 'This fix was changed after you read it. Fetch it again and re-apply your change.', [
+                'code' => 'conflict',
+                'updated_at' => iso_date($fix['updated_at']),
+            ]);
+        }
+    }
+    foreach (['source_ref', 'id'] as $ro) {
+        if (array_key_exists($ro, $in)) {
+            api_error(422, 'Validation failed.', ['errors' => ["\"$ro\" can't be changed."]]);
+        }
+    }
+    $requested = array_key_exists('status', $in) ? $in['status'] : null;
+    if ($requested !== null && !in_array($requested, ['draft', 'published'], true)) {
+        api_error(422, 'Validation failed.', ['errors' => ['"status" must be "draft" or "published".']]);
+    }
+
+    $before = fix_form_data($fix);
+    $data = api_fix_fields($in, $before);
+    if (array_key_exists('messages', $in)) {
+        $data['messages'] = api_messages_input($in['messages']);
+    }
+    $data = clean_fix_data($data);
+
+    $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
+    $same = fn(array $a, array $b) => $a['title'] === $b['title'] && $a['summary'] === $b['summary']
+        && array_keys(parse_tags($a['tags'])) === array_keys(parse_tags($b['tags'])) && $a['ai_used'] === $b['ai_used']
+        && $a['kind'] === $b['kind'] && $a['messages'] == $b['messages']
+        && ($a['kind'] !== 'script' || $a['script'] == $b['script']);
+    $contentSame = $same($data, clean_fix_data($before));
+    if ($contentSame && ($requested === null || $requested === $fix['status'])) {
+        json_out(['action' => 'unchanged', 'message' => 'Nothing to change.', 'draft_reason' => null, 'warnings' => []]
+            + api_fix_out($fix, $tags, false));
+    }
+
+    if ($errors = validate_fix_data($data)) {
+        api_error(422, 'Validation failed.', ['errors' => $errors]);
+    }
+    $mod = mod_check($data, (int)$u['id'], $fix, 'api');
+    if ($mod['action'] === 'block') {
+        api_error(422, 'Blocked: the change contains a slur or hate speech, which is not allowed. Profanity is fine; slurs are not.', [
+            'code' => 'blocked_content',
+            'errors' => array_map(fn($d) => 'Not allowed: ' . $d, mod_describe($mod['items'])),
+        ]);
+    }
+
+    // Status: keep it unless asked; publishing follows the same rules as POST.
+    $wanted = $requested ?? $fix['status'];
+    $reason = null;
+    $warnings = fix_sensitive_scan($data);
+    if ($wanted === 'published' && $fix['status'] !== 'published' && $u['api_default_status'] !== 'published') {
+        $wanted = 'draft';
+        $reason = 'Your account saves API submissions as drafts, so it can\'t be published from the API. Review and publish it on the site.';
+    }
+    $data['status'] = $wanted;
+    if ($data['status'] === 'published' && $warnings && empty($in['ack_sensitive'])) {
+        $data['status'] = 'draft';
+        $reason = ($fix['status'] === 'published' ? 'Moved back to draft' : 'Kept as a draft')
+            . ' because it may contain private information (see warnings). Fix it, or resend with "ack_sensitive": true.';
+    }
+    $stillHeld = $mod['action'] === 'hold';
+    if ($stillHeld) {
+        $data['status'] = 'draft';
+        $reason = 'Held for review by an admin: it contains a word that is often used as a slur ('
+            . implode('; ', mod_describe($mod['items'])) . '). '
+            . ($wanted === 'published' ? 'It will be published automatically if an admin approves it.' : 'An admin will review it.');
+    }
+
+    save_fix((int)$fix['id'], (int)$u['id'], $data);
+    if ($stillHeld) {
+        mod_hold((int)$fix['id'], (int)$u['id'], $data, $mod['items'], 'api', $wanted);
+    } else {
+        mod_release_if_clean((int)$fix['id'], $fix);
+    }
+    $new = find_fix((int)$fix['id']);
+    $out = api_fix_out($new, tags_for([$new['id']])[$new['id']] ?? [], false);
+    json_out([
+        'action' => 'updated',
+        'message' => ($new['status'] === 'published' ? 'Updated: ' : 'Updated (draft): ') . $out['url'] . ($reason ? ". $reason" : ''),
+        'draft_reason' => $reason,
+        'warnings' => $warnings,
+    ] + $out);
+}
+
+/** DELETE /api/fixes/{id}: permanently delete one of your fixes. */
+function api_delete_fix(string $id): never
+{
+    $fix = api_own_fix(api_user(), $id);
+    db()->prepare('DELETE FROM fixes WHERE id = ?')->execute([$fix['id']]);
+    db()->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
+    json_out(['action' => 'deleted', 'id' => (int)$fix['id'], 'title' => $fix['title'], 'message' => 'Deleted "' . $fix['title'] . '".']);
+}
+
 /**
  * POST /api/fixes  (JSON body)
  * {
@@ -133,26 +403,10 @@ function api_create_fix(): never
 {
     $u = api_user();
 
-    if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') === false) {
-        api_error(415, 'Send the body as JSON with "Content-Type: application/json".');
-    }
-    $raw = file_get_contents('php://input', false, null, 0, 3_000_000);
-    $in = json_decode((string)$raw, true);
-    if (!is_array($in)) {
-        api_error(400, 'Body is not valid JSON.');
-    }
-
-    $tags = $in['tags'] ?? '';
-    $data = [
-        'title'   => trim(preg_replace('/\s+/u', ' ', (string)($in['title'] ?? '')) ?? ''),
-        'summary' => trim(str_replace("\r\n", "\n", (string)($in['summary'] ?? ''))),
-        'tags'    => is_array($tags) ? implode(',', array_map('strval', $tags)) : (string)$tags,
-        'ai_used' => normalize_ai_used(is_scalar($in['ai_used'] ?? null) ? (string)$in['ai_used'] : null),
-        'status'  => 'draft', // decided below
-        'kind'    => (($in['kind'] ?? '') === 'script' || is_array($in['script'] ?? null)) ? 'script' : 'chat',
-        'script'  => script_input(is_array($in['script'] ?? null) ? $in['script'] : []),
-        'messages' => [],
-    ];
+    $in = api_json_body();
+    $data = api_fix_fields($in, empty_fix_form() + ['messages' => []]);
+    $data['status'] = 'draft'; // decided below
+    $data['messages'] = api_messages_input($in['messages'] ?? []);
     $sourceRef = is_scalar($in['source_ref'] ?? null) ? trim(clean_fix_text((string)$in['source_ref'])) : '';
     if ($sourceRef !== '' && $data['kind'] !== 'script') {
         api_error(422, 'Validation failed.', ['errors' => ['"source_ref" is only supported for script entries ("kind": "script").']]);
@@ -160,18 +414,6 @@ function api_create_fix(): never
     if (strlen($sourceRef) > 255) {
         api_error(422, 'Validation failed.', ['errors' => ['"source_ref" is too long (255 characters max).']]);
     }
-    foreach ((array)($in['messages'] ?? []) as $m) {
-        if (!is_array($m)) {
-            continue;
-        }
-        $content = trim(str_replace("\r\n", "\n", (string)($m['content'] ?? '')));
-        if ($content === '') {
-            continue;
-        }
-        $role = strtolower((string)($m['role'] ?? 'user'));
-        $data['messages'][] = ['role' => in_array($role, ['assistant', 'claude'], true) ? 'assistant' : 'user', 'content' => $content];
-    }
-
     $data = clean_fix_data($data);
     if ($sourceRef !== '') {
         $data['source_ref'] = $sourceRef;
