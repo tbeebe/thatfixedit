@@ -64,7 +64,7 @@ curl -X POST https://thatfixedit.info/api/fixes \
   -d '{"title": "...", "summary": "...", "tags": ["..."], "ai_used": "Claude", "messages": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]}'
 ```
 
-The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page). `ai_used` is set **per fix**, so one contributor can feed the site from several AI tools.
+The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page). Contributors can also list (`GET /api/fixes`), read (`GET /api/fixes/{id}`), update (`PATCH`) and delete (`DELETE`) their own fixes. `ai_used` is set **per fix**, so one contributor can feed the site from several AI tools.
 
 ### Importing a folder of scripts
 

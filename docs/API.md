@@ -20,6 +20,10 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [GET /api/messages](#get-apimessages)
    - [POST /api/fixes](#post-apifixes)
    - [Script entries](#script-entries)
+   - [GET /api/fixes](#get-apifixes)
+   - [GET /api/fixes/{id}](#get-apifixesid)
+   - [PATCH /api/fixes/{id}](#patch-apifixesid)
+   - [DELETE /api/fixes/{id}](#delete-apifixesid)
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
@@ -86,6 +90,12 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | `GET` | `/api/me` | Check a key and find out the user's draft/publish setting |
 | `GET` | `/api/messages` | Status updates and notes from admins (held, approved, not approved, removed) |
 | `POST` | `/api/fixes` | Submit a new fix |
+| `GET` | `/api/fixes` | List your own fixes |
+| `GET` | `/api/fixes/{id}` | Read one of your fixes in full |
+| `PATCH` | `/api/fixes/{id}` | Change some fields of one of your fixes |
+| `DELETE` | `/api/fixes/{id}` | Delete one of your fixes |
+
+The `/api/fixes/{id}` endpoints work only on **your own** fixes, even with an admin's key (admins act on other people's fixes on the site, which notifies the author). Anyone else's fix, or an ID that doesn't exist, returns `404`.
 
 Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both with a JSON error body.
 
@@ -314,6 +324,88 @@ To import a whole folder of scripts, use [`bin/import-scripts.php`](../bin/impor
 
 ---
 
+### GET /api/fixes
+
+Your own fixes, most recently changed first.
+
+| Query parameter | Description |
+|---|---|
+| `status` | `draft` or `published` |
+| `kind` | `chat` or `script` |
+| `source_ref` | Only the script entry with this `source_ref` |
+| `limit` | 1–100, default 50 |
+| `offset` | Skip this many, default 0. Use `next_offset` from the previous page. |
+
+```json
+{
+  "total": 2,
+  "limit": 50,
+  "offset": 0,
+  "next_offset": null,
+  "fixes": [
+    {
+      "id": 12,
+      "title": "How do I change the driver used for an AIX 7.2 print queue?",
+      "url": "https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue",
+      "edit_url": "https://thatfixedit.info/fix/12/edit",
+      "status": "published",
+      "kind": "chat",
+      "ai_used": "Claude",
+      "tags": ["AIX", "printing"],
+      "held_for_review": false,
+      "source_ref": null,
+      "created_at": "2026-11-20T14:02:11+00:00",
+      "updated_at": "2026-11-21T09:15:40+00:00",
+      "published_at": "2026-11-20T14:05:00+00:00"
+    }
+  ]
+}
+```
+
+### GET /api/fixes/{id}
+
+One of your fixes, with everything in it, in the same shape you'd send: the list fields above plus `summary`, `messages`, `script` (`{"code", "filename", "language"}` for script entries, otherwise `null`), and `version`.
+
+`version` is a short fingerprint of the fix's current content and status. Send it back as `if_version` on a `PATCH` to make sure you don't overwrite a change made in the meantime, for example by the user on the site.
+
+### PATCH /api/fixes/{id}
+
+Changes only the fields you send. Everything else stays as it is.
+
+```bash
+curl -X PATCH https://thatfixedit.info/api/fixes/12 \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tags": ["AIX", "printing", "AIX 7.2"], "if_version": "d201b927af4d25bc"}'
+```
+
+| Field | Effect |
+|---|---|
+| `title`, `summary`, `ai_used`, `tags` | Replaced with what you send (`tags` replaces the whole list; `"ai_used": null` clears it) |
+| `messages` | Replaces the **whole** conversation. To change one message, `GET` the fix, edit the list and send it all back. |
+| `script` | Fields you send (`code`, `filename`, `language`) replace those in the current script; the rest stay. A new `filename` without a `language` re-detects the language. |
+| `kind` | `"chat"` or `"script"`. The result must still be valid (a chat needs a conversation, a script needs code). |
+| `status` | Omit to keep the current status. `"draft"` unpublishes. `"published"` follows the same rules as `POST`: if the account saves API submissions as drafts, a draft **can't** be published from the API (it stays a draft, with a `draft_reason`). |
+| `ack_sensitive` | As for `POST` |
+| `if_version` | Optional. The `version` you last read. If the fix has changed since, nothing is saved and you get `409` with `"code": "conflict"` and the current `version`. |
+| `source_ref` | Can't be changed (`422`) |
+
+The result goes through the same checks as a new fix:
+- **Private information:** if a published fix now trips the [private-info scan](#5-private-information-scan) (and `ack_sensitive` isn't `true`), it goes back to **draft**. Once you've removed the problem, send `"status": "published"` to publish it again.
+- **Hate-speech filter:** a slur is refused (`422`, `blocked_content`). A word that's often used as a slur holds the fix for review (`held_for_review: true`). Editing the word out lifts the hold.
+
+**Response `200`:** the list fields above, plus `action` (`"updated"`, or `"unchanged"` if nothing you sent differs from what's stored), `message`, `draft_reason`, `warnings` and the new `version`.
+
+### DELETE /api/fixes/{id}
+
+Permanently deletes one of your fixes. It can't be undone. Ask the user to confirm first.
+
+```json
+{ "action": "deleted", "id": 12, "title": "How do I change the driver used for an AIX 7.2 print queue?", "message": "Deleted \"How do I change the driver used for an AIX 7.2 print queue?\"." }
+```
+
+---
+
 ## 4. Draft vs. published
 
 Each user chooses, on their Account page, what happens to fixes submitted through the API:
@@ -419,8 +511,9 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 | `400` | Body isn't valid JSON | Fix the payload |
 | `403` with body `error code: 1010` | Blocked by Cloudflare before reaching the API, usually because of the client's default `User-Agent` | Send a descriptive `User-Agent` header (see [Authentication](#2-authentication)) |
 | `401` | Key missing, malformed, invalid or revoked | Ask the user to check or reissue their key on the Account page |
-| `404` | Unknown `/api/` endpoint | Check the path |
+| `404` | Unknown `/api/` endpoint, or (for `/api/fixes/{id}`) no fix with that ID belongs to you | Check the path and ID |
 | `405` | Wrong HTTP method | Use the method listed above |
+| `409` | `PATCH` with an `if_version` that's out of date: the fix changed since you read it | `GET` it again, re-apply the change, resend |
 | `415` | `Content-Type` isn't `application/json` | Set the header |
 | `422` | Validation failed: see `errors`. With `"code": "blocked_content"`, the [hate-speech filter](#hate-speech-filter) refused it | Show the messages to the user; don't retry unchanged |
 | `429` | Too many failed key attempts from your IP | Wait 15 minutes; don't retry in a loop |
@@ -587,7 +680,11 @@ console.log(data.message);
 
 **Show the user the result.** Display `message` (or `url` + `status`), any `warnings`, and for drafts the `edit_url`.
 
-**Avoid duplicates.** Each successful `POST` creates a new page. Don't retry automatically after a `201`, and be careful retrying after timeouts or `5xx`. If you're unsure whether a request went through, ask the user to check **My fixes** on the site instead of resending.
+**Avoid duplicates.** Each successful `POST` creates a new page. Don't retry automatically after a `201`, and be careful retrying after timeouts or `5xx`. If you're unsure whether a request went through, check `GET /api/fixes` (newest first) instead of resending. To correct something you've already submitted, `PATCH` it rather than posting it again.
+
+**Use `if_version` when editing.** The user may have changed the fix on the site since you submitted it. `GET` it, change what you need, and send the `version` back as `if_version`, so their edits aren't silently overwritten.
+
+**Confirm deletes.** `DELETE` is permanent. Only delete when the user has asked for it.
 
 **Protect the key.** Treat it like a password: keep it out of logs, prompts, screenshots, source control and error messages. If it leaks, the user can reissue it on the Account page.
 
