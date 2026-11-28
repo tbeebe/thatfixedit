@@ -386,6 +386,9 @@ function validate_fix_data(array $data): array
             ? 'Add a description: what the script does and when you\'d use it. It\'s what readers (and Google) see first.'
             : '"The Fix" summary is required — it\'s what readers (and Google) see first.';
     }
+    if (strlen($data['summary']) > 60_000) {
+        $errors[] = ($isScript ? 'Description' : '"The Fix" summary') . ' is too long (60,000 characters max). Put long output in the conversation instead.';
+    }
     if ($isScript) {
         if (trim($data['script']['code']) === '') {
             $errors[] = 'Paste the script.';

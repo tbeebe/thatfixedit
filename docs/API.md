@@ -18,6 +18,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 3. [Endpoints](#3-endpoints)
    - [GET /api/me](#get-apime)
    - [GET /api/messages](#get-apimessages)
+   - [POST /api/messages/read](#post-apimessagesread)
    - [POST /api/fixes](#post-apifixes)
    - [Script entries](#script-entries)
    - [GET /api/fixes](#get-apifixes)
@@ -89,6 +90,7 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 |---|---|---|
 | `GET` | `/api/me` | Check a key and find out the user's draft/publish setting |
 | `GET` | `/api/messages` | Status updates and notes from admins (held, approved, not approved, removed) |
+| `POST` | `/api/messages/read` | Mark messages read |
 | `POST` | `/api/fixes` | Submit a new fix |
 | `GET` | `/api/fixes` | List your own fixes |
 | `GET` | `/api/fixes/{id}` | Read one of your fixes in full |
@@ -185,7 +187,25 @@ curl "https://thatfixedit.info/api/messages?unread=1" \
 | `fix_id`, `fix_url`, `fix_status` | The fix it's about; `null` if none or if the fix was deleted |
 | `read` | Whether the user has opened Messages on the site since it arrived |
 
-Reading messages through the API **doesn't** mark them read. They're marked read when the user opens Messages on the site. Use `since_id` to avoid showing the same message twice.
+Reading messages through the API **doesn't** mark them read on its own. Once you've shown messages to the user, mark them read with [`POST /api/messages/read`](#post-apimessagesread) so the unread badge on the site matches. Opening Messages on the site also marks them read. Use `since_id` to avoid showing the same message twice.
+
+### POST /api/messages/read
+
+Marks messages read, the same as opening Messages on the site. Send one of:
+
+```json
+{ "ids": [41, 42] }
+{ "up_to_id": 42 }
+{ "all": true }
+```
+
+`ids` marks those messages; `up_to_id` marks every message with that `id` or lower (handy after showing a page of messages newest-first); `all` marks everything. IDs that aren't yours are ignored.
+
+```json
+{ "marked": 2, "unread": 0 }
+```
+
+`marked` is how many changed from unread to read; `unread` is what's left.
 
 ---
 
@@ -198,7 +218,16 @@ Creates a new fix page from a conversation.
 ```http
 Authorization: Bearer <key>
 Content-Type: application/json
+Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended)
 ```
+
+<a id="idempotency-key"></a>
+**`Idempotency-Key` (optional).** A unique value you choose for this submission, 8–100 visible ASCII characters; a UUID is ideal. If the request times out or the connection drops, resend it **with the same key and the same body**, and you'll get the original response back instead of a second fix:
+
+- **Same key, same body, within 24 hours:** the first response is replayed exactly (same status and body, including errors), with the header `Idempotent-Replayed: true`.
+- **Same key, different body:** `422` with `"code": "idempotency_key_reused"`. Use a new key for a new submission.
+- **Same key while the first request is still being processed:** `409` with `"code": "request_in_progress"`. Wait a moment and retry.
+- **No key:** every successful `POST` creates a new fix.
 
 **Request body**
 
@@ -229,13 +258,13 @@ Content-Type: application/json
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `title` | string | **yes** | Max 200 characters. Phrase it as the question someone would type into a search engine. It becomes the page title and URL slug. Whitespace is collapsed. |
-| `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. |
-| `messages` | array | **yes** | The conversation in order. Must contain at least two non-empty messages after empty ones are removed. In practice, at least one question and one answer. |
+| `title` | string | **yes** | Max 200 characters (longer: `422`, not cut). Phrase it as the question someone would type into a search engine. It becomes the page title and URL slug. Whitespace is collapsed. |
+| `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. Max 60,000 characters (`422`). |
+| `messages` | array | **yes** (chats) | The conversation in order. **Rule:** after empty and whitespace-only messages are removed, at least **two** must remain. Roles aren't checked, so two `"user"` messages pass, but a useful page has at least one question and one answer. Not required for [script entries](#script-entries). |
 | `messages[].role` | string | **yes** | `"user"` for the person asking, `"assistant"` for the AI. `"claude"` is accepted as an alias for `"assistant"`. **Any other value is treated as `"user"`.** Put the AI's name in `ai_used`, not in `role`. |
 | `messages[].content` | string (Markdown) | **yes** | The message text. Messages that are empty or whitespace-only are silently dropped. |
-| `ai_used` | string | no (recommended) | Which AI the conversation was with, **set per fix**, e.g. `"Claude"`, `"ChatGPT"`, `"Gemini 2.5 Pro"`. Max 60 characters. Shown on the page and used to label the AI's replies. Omitted or empty means unspecified, shown as "AI". See [AI used](#ai-used). |
-| `tags` | array of strings, or a comma-separated string | no | Topics such as `["AIX", "printing"]`. Max 10 tags, each up to 50 characters. Duplicates (case-insensitive) are merged. Tags become browsable pages (`/tag/aix`). |
+| `ai_used` | string | no (recommended) | Which AI the conversation was with, **set per fix**, e.g. `"Claude"`, `"ChatGPT"`, `"Gemini 2.5 Pro"`. Max 60 characters (longer: `422`). Shown on the page and used to label the AI's replies. Omitted or empty means unspecified, shown as "AI". See [AI used](#ai-used). |
+| `tags` | array of strings, or a comma-separated string | no | Topics such as `["AIX", "printing"]`. Max 10 tags, each up to 50 characters. These two limits **don't** cause an error: longer tags are cut to 50 characters, and tags after the 10th are dropped. Check `tags` in the response if it matters. Duplicates (case-insensitive) are merged. Tags become browsable pages (`/tag/aix`). |
 | `status` | `"draft"` \| `"published"` | no | What you'd like to happen. The user's account setting can override it. See [section 4](#4-draft-vs-published). Any other value returns `422`. |
 | `ack_sensitive` | boolean | no | Default `false`. Set `true` to publish even if the private-info scan finds something. Only send this after a human has confirmed the content is safe. See [section 5](#5-private-information-scan). |
 | `kind` | `"chat"` \| `"script"` | no | Default `"chat"`. `"script"` makes a [script entry](#script-entries): a script plus a description, with no conversation required. Sending a `script` object implies `"script"`. |
@@ -256,15 +285,18 @@ Content-Type: application/json; charset=utf-8
 
 ```json
 {
+  "action": "created",
   "id": 12,
   "url": "https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue",
   "edit_url": "https://thatfixedit.info/fix/12/edit",
   "status": "draft",
+  "kind": "chat",
   "ai_used": "Claude",
   "message": "Saved as draft: https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue. Your account saves API submissions as drafts. Review and publish it on the site.",
   "draft_reason": "Your account saves API submissions as drafts. Review and publish it on the site.",
   "held_for_review": false,
-  "warnings": []
+  "warnings": [],
+  "version": "d201b927af4d25bc"
 }
 ```
 
@@ -281,8 +313,9 @@ Content-Type: application/json; charset=utf-8
 | `draft_reason` | string \| null | Why it was saved as a draft; `null` when published |
 | `held_for_review` | boolean | `true` if the [hate-speech filter](#hate-speech-filter) held it for an admin. It stays a draft, and the user can't publish it, until an admin approves it. |
 | `warnings` | array of strings | Possible private information that was found, e.g. `"IPv4 address: 10.1.2.3"`. Can be non-empty even when published (with `ack_sensitive`). |
+| `version` | string | The fix's current [version](#get-apifixesid), so you can `PATCH` it straight away with `if_version` without a `GET` first |
 
-Each successful call creates a **new** fix, so retrying a successful request makes a duplicate (except script entries sent with a `source_ref`). See [guidelines](#10-guidelines-for-client-developers).
+Each successful call creates a **new** fix, so retrying a successful request makes a duplicate, unless you send an [`Idempotency-Key`](#idempotency-key) (or, for script entries, a `source_ref`). See [guidelines](#10-guidelines-for-client-developers).
 
 <a id="script-entries"></a>
 ### Script entries
@@ -366,6 +399,33 @@ Your own fixes, most recently changed first.
 
 One of your fixes, with everything in it, in the same shape you'd send: the list fields above plus `summary`, `messages`, `script` (`{"code", "filename", "language"}` for script entries, otherwise `null`), and `version`.
 
+```json
+{
+  "id": 12,
+  "title": "How do I change the driver used for an AIX 7.2 print queue?",
+  "url": "https://thatfixedit.info/fix/12-how-do-i-change-the-driver-used-for-an-aix-7-2-print-queue",
+  "edit_url": "https://thatfixedit.info/fix/12/edit",
+  "status": "published",
+  "kind": "chat",
+  "ai_used": "Claude",
+  "tags": ["AIX", "printing", "AIX 7.2"],
+  "held_for_review": false,
+  "source_ref": null,
+  "created_at": "2026-11-20T14:02:11+00:00",
+  "updated_at": "2026-11-21T09:15:40+00:00",
+  "published_at": "2026-11-20T14:05:00+00:00",
+  "version": "d201b927af4d25bc",
+  "summary": "The driver belongs to the **virtual printer**, not the queue. Remove it with `rmvirprt` and recreate it with `mkvirprt -t <model>`, then restart the queue.",
+  "script": null,
+  "messages": [
+    { "role": "user", "content": "How do I change the driver used for an AIX 7.2 print queue?" },
+    { "role": "assistant", "content": "On AIX 7.2 the driver is tied to the virtual printer..." }
+  ]
+}
+```
+
+For a script entry, `script` is `{"code": "...", "filename": "rotate_logs.sh", "language": "bash"}` and `messages` is usually `[]`.
+
 `version` is a short fingerprint of the fix's current content and status. Send it back as `if_version` on a `PATCH` to make sure you don't overwrite a change made in the meantime, for example by the user on the site.
 
 ### PATCH /api/fixes/{id}
@@ -415,14 +475,14 @@ Each user chooses, on their Account page, what happens to fixes submitted throug
 
 The final status is decided like this:
 
-| Account setting | Request | Private-info scan | Result | `draft_reason` |
+| Account setting | Request | Content checks | Result | `draft_reason` |
 |---|---|---|---|---|
-| anything | anything | contains a [review-list word](#hate-speech-filter) | `draft`, `held_for_review: true` | "Held for review by an admin: …" |
+| anything | anything | [hate-speech filter](#hate-speech-filter): contains a review-list word | `draft`, `held_for_review: true` | "Held for review by an admin: …" |
 | Save as a draft | anything | anything | `draft` | "Your account saves API submissions as drafts. …" |
 | Publish automatically | `"status": "draft"` | anything | `draft` | "Saved as a draft because the request asked for one." |
-| Publish automatically | no `status`, or `"published"` | something found, no `ack_sensitive` | `draft` | "Saved as a draft because it may contain private information …" |
-| Publish automatically | no `status`, or `"published"` | something found, `"ack_sensitive": true` | `published` | `null` |
-| Publish automatically | no `status`, or `"published"` | nothing found | `published` | `null` |
+| Publish automatically | no `status`, or `"published"` | [private-info scan](#5-private-information-scan) found something, no `ack_sensitive` | `draft` | "Saved as a draft because it may contain private information …" |
+| Publish automatically | no `status`, or `"published"` | private-info scan found something, `"ack_sensitive": true` | `published` | `null` |
+| Publish automatically | no `status`, or `"published"` | nothing found by either | `published` | `null` |
 
 Key points:
 
@@ -447,12 +507,12 @@ Key points:
 
 ## 5. Private-information scan
 
-Each submission (title, summary and all messages) is scanned for things people often paste into troubleshooting chats by accident:
+Each submission (title, summary, script and all messages) is scanned for things people often paste into troubleshooting chats by accident:
 
 | Detected | Example match |
 |---|---|
-| IPv4 address | `192.168.1.50` |
-| Email address | `admin@example.com` |
+| IPv4 address | `192.168.1.50`, `10.0.0.1` |
+| Email address | `jane.doe@mycompany.com` |
 | Password / secret assignment | `password=hunter2`, `api_key: abc123`, `token=…` |
 | Private key block | `-----BEGIN RSA PRIVATE KEY-----` |
 | AWS access key ID | `AKIA…` |
@@ -461,11 +521,22 @@ Each submission (title, summary and all messages) is scanned for things people o
 | US Social Security number | `123-45-6789`, `123 45 6789`, `SSN: 123456789` (unissued ranges such as `000-`, `666-`, `9xx-` are ignored; shown masked as `***-**-6789`) |
 | Phone number | `(415) 555-2671`, `415-867-5309`, `+1 415 867 5309`, `+44 20 7946 0958` |
 
-Matches are reported in `warnings` as `"<type>: <up to 3 samples>"`. Card numbers and SSNs are masked in the warning so the response never repeats them in full. The scan is a simple heuristic. It finds many false positives (for example a documentation IP like `10.0.0.1`) and it **won't** catch everything.
+Matches are reported in `warnings` as `"<type>: <up to 3 samples>"`. Card numbers and SSNs are masked in the warning so the response never repeats them in full. The scan is a simple heuristic. It has false positives (for example a four-part version number like `1.2.3.4` looks like an IP address) and it **won't** catch everything.
+
+<a id="placeholders"></a>
+**Placeholders that are never flagged.** These values are reserved for documentation, so they can't point at anything real. Redact *to* these and the scan stays quiet:
+
+| Kind | Use | Reserved by |
+|---|---|---|
+| IPv4 address | `192.0.2.x`, `198.51.100.x`, `203.0.113.x` (e.g. `192.0.2.10`) | RFC 5737 |
+| Email address | anything `@example.com`, `@example.org`, `@example.net`, or a domain ending in `.example`, `.test` or `.invalid` (e.g. `user@example.com`) | RFC 2606 / 6761 |
+| Hostname | `host.example`, `server01.example.com`, `db.test` (hostnames like these are never flagged) | RFC 2606 / 6761 |
+
+Private ranges such as `10.x`, `172.16–31.x` and `192.168.x` are **not** placeholders: they're the addresses real internal networks use, so they're flagged.
 
 Recommended client behaviour:
 
-1. **Before submitting**, prompt the user (or have the AI redact) to replace real hostnames, IPs, usernames, serial numbers and secrets with placeholders such as `myhost`, `10.0.0.x` or `********`.
+1. **Before submitting**, prompt the user (or have the AI redact) to replace real hostnames, IPs, email addresses, usernames, serial numbers and secrets with the [placeholders above](#placeholders), or `********` for secrets. This matters most for accounts that publish automatically: any warning turns the submission into a draft.
 2. If the response has `warnings` and `status: "draft"`, show the warnings and the `edit_url` so the user can clean it up on the site.
 3. Only send `"ack_sensitive": true` after a human has explicitly confirmed the flagged items are safe to publish.
 
@@ -508,14 +579,15 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 
 | Status | Meaning | What to do |
 |---|---|---|
-| `400` | Body isn't valid JSON | Fix the payload |
+| `400` | Body isn't valid JSON (or isn't a JSON object) | Fix the payload |
 | `403` with body `error code: 1010` | Blocked by Cloudflare before reaching the API, usually because of the client's default `User-Agent` | Send a descriptive `User-Agent` header (see [Authentication](#2-authentication)) |
 | `401` | Key missing, malformed, invalid or revoked | Ask the user to check or reissue their key on the Account page |
 | `404` | Unknown `/api/` endpoint, or (for `/api/fixes/{id}`) no fix with that ID belongs to you | Check the path and ID |
 | `405` | Wrong HTTP method | Use the method listed above |
-| `409` | `PATCH` with an `if_version` that's out of date: the fix changed since you read it | `GET` it again, re-apply the change, resend |
+| `409` | `PATCH` with an `if_version` that's out of date (`"code": "conflict"`), or a `POST` whose [`Idempotency-Key`](#idempotency-key) is still being processed (`"code": "request_in_progress"`) | `conflict`: `GET` it again, re-apply the change, resend. `request_in_progress`: wait a moment and retry with the same key |
+| `413` | Request body over 3 MB (`"code": "too_large"`) | Shorten it, e.g. trim long command output |
 | `415` | `Content-Type` isn't `application/json` | Set the header |
-| `422` | Validation failed: see `errors`. With `"code": "blocked_content"`, the [hate-speech filter](#hate-speech-filter) refused it | Show the messages to the user; don't retry unchanged |
+| `422` | Validation failed: see `errors` (including content over the size limits in [section 7](#7-limits)). With `"code": "blocked_content"`, the [hate-speech filter](#hate-speech-filter) refused it. With `"code": "idempotency_key_reused"`, the key was used before with a different body | Show the messages to the user; don't retry unchanged |
 | `429` | Too many failed key attempts from your IP | Wait 15 minutes; don't retry in a loop |
 | `500` | Server error (may be a plain-text body) | Retry later with backoff, but see the duplicate warning in [guidelines](#10-guidelines-for-client-developers) |
 
@@ -525,13 +597,18 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 
 ## 7. Limits
 
-| Limit | Value |
-|---|---|
-| Request body | ~3 MB |
-| Combined message content | 2 MB |
-| `title` | 200 characters |
-| `tags` | 10 per fix, 50 characters each |
-| Failed key attempts | 24 per IP per 15 minutes, then `429` until the window passes |
+| Limit | Value | If exceeded |
+|---|---|---|
+| Request body | 3 MB (3,000,000 bytes) | `413`, `"code": "too_large"` |
+| Combined message content | 2 MB | `422` |
+| `script.code` | 1 MB | `422` |
+| `summary` | 60,000 characters | `422` |
+| `title` | 200 characters | `422` |
+| `ai_used` | 60 characters | `422` |
+| `source_ref` | 255 characters | `422` |
+| `tags` | 10 per fix, 50 characters each | No error: longer tags are cut, extra tags dropped |
+| Code block downloads | 100 KB per block | No Download button (still shown and copyable) |
+| Failed key attempts | 24 per IP per 15 minutes | `429` until the window passes |
 
 There is currently no rate limit on successful requests, but please be reasonable: this is a small community site.
 
@@ -541,7 +618,7 @@ There is currently no rate limit on successful requests, but please be reasonabl
 
 ## 8. Content formatting
 
-`summary` and `messages[].content` are rendered as Markdown. Send Claude's replies exactly as produced. Supported:
+`summary` and `messages[].content` are rendered as Markdown. Keep the AI's Markdown as it is (code fences, lists, tables): don't convert it to plain text or HTML. That's about formatting, not content: you should still leave out irrelevant turns (see [guidelines](#10-guidelines-for-client-developers)). Supported:
 
 - Fenced code blocks with an optional language (` ```sh `), shown with a language label and a Copy button. See [code blocks and downloads](#code-blocks-and-downloads)
 - Inline `code`, **bold** (`**…**`), *italic* (`*…*`)
@@ -566,6 +643,16 @@ Submissions are text only: control characters (other than tabs and line breaks) 
 
 **Always tag code blocks with their language.** A tagged script or config block gets a **Download** button that saves it as a plain-text file named like `fix-123-2.sh`. Untagged blocks, and `text`, `console` or `output` blocks, get Copy only.
 
+**Name the file, if it has one.** Put the filename after the language and it's shown on the block and used as the download name:
+
+````markdown
+```sql load_test.sql
+SELECT ...;
+```
+````
+
+`title="load_test.sql"` and `filename=load_test.sql` work too, and so does a fence with just the filename (```` ```load_test.sql ````), which takes the language from the extension. The name is reduced to letters, digits, `.`, `-` and `_`, and the **extension always comes from the language**, so a `bash` block named `setup.py` downloads as `setup.sh`.
+
 | Language tags | Downloaded as |
 |---|---|
 | `bash`, `sh`, `shell`, `zsh`, `azurecli` | `.sh` / `.zsh` |
@@ -574,6 +661,8 @@ Submissions are text only: control characters (other than tabs and line breaks) 
 | `sql`, `yaml`, `json`, `toml`, `ini`, `xml`, `csv`, `conf`, `nginx`, `apache`, `systemd`, `dockerfile`, `makefile`, `terraform` | `.sql`, `.yaml`, … |
 | `bat`, `cmd`, `vbscript`, `javascript`, `reg` | `.bat.txt`, `.js.txt`, …: Windows runs these on double-click, so `.txt` is added |
 | `html`, `svg` | not downloadable |
+
+(With a filename, `fix-123-2` is replaced by the file's name, e.g. `load_test.sql` or `clean.bat.txt`.)
 
 No Download button is offered for a block that contains control characters, hidden bidirectional or zero-width Unicode characters, a long base64/hex run (a possible embedded binary), or more than 100 KB. Such blocks are still shown on the page and can be copied.
 
@@ -590,15 +679,18 @@ curl -sS -X POST https://thatfixedit.info/api/fixes \
   -A "my-fix-uploader/1.0" \
   -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
   --data @fix.json
 ```
+
+(To retry that exact submission safely, reuse the same key: generate it once, store it in a variable, then send.)
 
 ### Python (standard library only)
 
 ```python
-import json, os, urllib.request, urllib.error
+import json, os, urllib.request, urllib.error, uuid
 
-def submit_fix(payload: dict) -> dict:
+def submit_fix(payload: dict, idempotency_key: str) -> dict:
     req = urllib.request.Request(
         "https://thatfixedit.info/api/fixes",
         data=json.dumps(payload).encode("utf-8"),
@@ -608,6 +700,8 @@ def submit_fix(payload: dict) -> dict:
             "Content-Type": "application/json",
             # Required: Cloudflare blocks Python's default "Python-urllib" user agent (error 1010)
             "User-Agent": "my-fix-uploader/1.0",
+            # Same key on a retry = no duplicate fix
+            "Idempotency-Key": idempotency_key,
         },
     )
     try:
@@ -621,6 +715,7 @@ def submit_fix(payload: dict) -> dict:
             err = {"error": body}
         raise RuntimeError(f"{e.code}: {err.get('error')} {err.get('errors', '')}") from None
 
+key = str(uuid.uuid4())  # one per submission; reuse it if you retry
 result = submit_fix({
     "title": "How do I change the driver used for an AIX 7.2 print queue?",
     "summary": "Recreate the virtual printer with `mkvirprt -t <model>`.",
@@ -630,7 +725,7 @@ result = submit_fix({
         {"role": "user", "content": "How do I change the driver...?"},
         {"role": "assistant", "content": "On AIX 7.2 the driver is tied to the virtual printer..."},
     ],
-})
+}, key)
 print(result["message"])
 for w in result["warnings"]:
     print("  warning:", w)
@@ -645,6 +740,7 @@ const res = await fetch("https://thatfixedit.info/api/fixes", {
     Authorization: `Bearer ${process.env.THATFIXEDIT_API_KEY}`,
     "Content-Type": "application/json",
     "User-Agent": "my-fix-uploader/1.0",
+    "Idempotency-Key": crypto.randomUUID(), // reuse the same key if you retry this submission
   },
   body: JSON.stringify({
     title: "How do I change the driver used for an AIX 7.2 print queue?",
@@ -657,7 +753,10 @@ const res = await fetch("https://thatfixedit.info/api/fixes", {
     ],
   }),
 });
-const data = await res.json();
+// Read text first: Cloudflare blocks and some server errors aren't JSON
+const text = await res.text();
+let data;
+try { data = JSON.parse(text); } catch { data = { error: text.slice(0, 300) }; }
 if (!res.ok) throw new Error(`${res.status}: ${data.error} ${(data.errors || []).join("; ")}`);
 console.log(data.message);
 ```
@@ -680,7 +779,7 @@ console.log(data.message);
 
 **Show the user the result.** Display `message` (or `url` + `status`), any `warnings`, and for drafts the `edit_url`.
 
-**Avoid duplicates.** Each successful `POST` creates a new page. Don't retry automatically after a `201`, and be careful retrying after timeouts or `5xx`. If you're unsure whether a request went through, check `GET /api/fixes` (newest first) instead of resending. To correct something you've already submitted, `PATCH` it rather than posting it again.
+**Avoid duplicates.** Each successful `POST` creates a new page. Send an [`Idempotency-Key`](#idempotency-key) with every `POST` (a new UUID per submission): then a retry after a timeout or `5xx`, with the same key and body, can't create a duplicate. Without one, don't retry automatically, and check `GET /api/fixes` (newest first) if you're unsure whether a request went through. To correct something you've already submitted, `PATCH` it rather than posting it again.
 
 **Use `if_version` when editing.** The user may have changed the fix on the site since you submitted it. `GET` it, change what you need, and send the `version` back as `if_version`, so their edits aren't silently overwritten.
 

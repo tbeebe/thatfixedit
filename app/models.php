@@ -189,7 +189,7 @@ function parse_tags(string $raw): array
         if ($t === '') {
             continue;
         }
-        $t = substr($t, 0, 50);
+        $t = (string)preg_replace('/^(.{50}).+$/us', '$1', $t); // 50 characters, never splitting one
         $out[slugify($t, 60)] = $t;
     }
     return array_slice($out, 0, 10, true);
