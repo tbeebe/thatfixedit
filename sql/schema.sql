@@ -161,8 +161,10 @@ CREATE TABLE IF NOT EXISTS api_idempotency (
     request_hash  CHAR(40)     NOT NULL,              -- sha1 of the request body: same key + different body = error
     status_code   SMALLINT UNSIGNED NULL,             -- NULL while the first request is still running
     response      MEDIUMTEXT   NULL,
+    fix_id        INT UNSIGNED NULL,                  -- the fix it created; deleting the fix forgets the response
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, idem_key),
     KEY idx_created (created_at),
-    CONSTRAINT fk_idem_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_idem_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_idem_fix FOREIGN KEY (fix_id) REFERENCES fixes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

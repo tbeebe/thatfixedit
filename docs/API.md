@@ -232,6 +232,7 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 - **Only successful responses are stored** (`201`, or `200` for a [script re-import](#script-entries)), for 24 hours. A retry with the same key and body gets that response again, with the header `Idempotent-Replayed: true`.
 - **Errors are never stored.** After a `422` (validation, `blocked_content`), a `5xx`, or a dropped connection where nothing was saved, the key is free again: retrying with the same key runs the request again. You never have to switch keys because of an error. Requests refused before they're processed (`400`, `401`, `413`, `415`, `429`) don't use the key at all.
 - **Same key, different body, after a success:** `422` with `"code": "idempotency_key_reused"`. Use a new key for a new submission.
+- **Deleting the fix forgets the stored response.** If you delete the fix (on the site or with `DELETE`) and then send the same submission with the same key, a new fix is created rather than a link to the deleted page being replayed.
 - **Same key while the first request is still being processed:** `409` with `"code": "request_in_progress"`. Wait a moment and retry with the same key.
 - **No key:** every successful `POST` creates a new fix.
 
@@ -617,7 +618,7 @@ Sizes are measured in **bytes of UTF-8** where a limit protects storage, and in 
 | `script.filename` | 150 | characters | No error: cut to 150 |
 | `tags` | 10 per fix, 50 each | characters | No error: longer tags are cut, extra tags dropped |
 | Code block downloads | 100,000 per block | bytes | No Download button (still shown and copyable) |
-| Failed key attempts | 24 per IP per 15 minutes | `429` until the window passes |
+| Failed key attempts | 24 per IP per 15 minutes | attempts | `429` until the window passes |
 
 There is currently no rate limit on successful requests, but please be reasonable: this is a small community site.
 

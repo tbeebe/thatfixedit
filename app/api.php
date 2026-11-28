@@ -15,8 +15,10 @@ function json_out(array $data, int $code = 200): never
         [$uid, $key] = $GLOBALS['api_idem'];
         $GLOBALS['api_idem'] = null;
         if ($code >= 200 && $code < 300) {
-            db()->prepare('UPDATE api_idempotency SET status_code = ?, response = ? WHERE user_id = ? AND idem_key = ?')
-                ->execute([$code, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $uid, $key]);
+            // fix_id links the row to the fix, so deleting the fix also deletes the stored response.
+            db()->prepare('UPDATE api_idempotency SET status_code = ?, response = ?, fix_id = ? WHERE user_id = ? AND idem_key = ?')
+                ->execute([$code, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                    isset($data['id']) ? (int)$data['id'] : null, $uid, $key]);
         } else {
             db()->prepare('DELETE FROM api_idempotency WHERE user_id = ? AND idem_key = ? AND status_code IS NULL')->execute([$uid, $key]);
         }
