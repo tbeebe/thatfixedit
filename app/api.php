@@ -54,6 +54,11 @@ function api_key_from_request(): string
 /** Authenticate the request or stop with 401/429. Failed attempts are rate-limited per IP. */
 function api_user(): array
 {
+    // A site served over https never takes keys over plain HTTP: fail loudly so a client
+    // configured with http:// gets fixed, instead of sending the key in the clear on every request.
+    if (str_starts_with((string)config('base_url'), 'https://') && !request_is_https()) {
+        api_error(403, 'HTTPS is required. Use ' . url('/api/...') . ' instead of http://. If you sent a key, it went over the network unencrypted: reissue it on your Account page.', ['code' => 'https_required']);
+    }
     $pdo = db();
     $ip = client_ip();
     $win = (int)config('login_window_min');

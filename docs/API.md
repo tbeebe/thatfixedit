@@ -9,6 +9,14 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 - **Auth:** per-user API key, sent as a Bearer token
 - **Version:** v1 (unversioned paths). Breaking changes will be announced in this file. New response fields may be added at any time, so clients should ignore fields they don't recognise.
 
+<a id="self-hosted"></a>
+> **Running your own copy?** The site's code is open source ([README](../README.md)), and everything here applies to any install. The differences:
+>
+> - **Base URL:** use your install's address (its `base_url` setting) wherever this file says `https://thatfixedit.info`.
+> - **Accounts:** there's no sign-up page. An admin creates accounts at `/admin/users` on the site, or on the server with `php bin/create-user.php <username> "Display Name"`. Each user then logs in and generates their own key ([section 1](#1-getting-an-api-key)).
+> - **HTTPS:** if `base_url` starts with `https://`, the API refuses requests over plain HTTP (`403`, `"code": "https_required"`). Serving HTTPS is up to you: a TLS certificate on your web server, or a proxy such as Cloudflare in front of it. If Apache gets plain HTTP from a proxy, list the proxy in `trusted_proxies` so the app can tell the original request was HTTPS.
+> - **Cloudflare:** the `User-Agent` block (`error code: 1010`) described below only happens on thatfixedit.info, or on your install if you put it behind Cloudflare too. Send a descriptive `User-Agent` anyway.
+
 ---
 
 ## Contents
@@ -39,7 +47,9 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 
 ## 1. Getting an API key
 
-Only approved contributors have accounts. Reading the site needs no account; posting does.
+Only approved contributors have accounts: there's no sign-up page, and a site admin creates each account. Reading the site needs no account; posting does.
+
+Keys are issued only on the site, by the logged-in user. There's no endpoint for creating keys or signing in through the API (no OAuth), so a tool can't get a key by itself: ask the user to generate one and paste it in.
 
 1. Log in at <https://thatfixedit.info/login>.
 2. Go to **Account** (<https://thatfixedit.info/account>) → **API key** → **Generate API key**.
@@ -77,9 +87,9 @@ This header is also accepted:
 X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 ```
 
-- HTTPS is required. Plain HTTP is redirected, and the key would be exposed in transit.
+- **HTTPS is required.** A request to the API over plain HTTP gets `403` with `"code": "https_required"`. If you sent a key with it, it crossed the network unencrypted, so reissue it. (Web pages on thatfixedit.info are redirected from HTTP to HTTPS; API requests aren't, so that a misconfigured client fails instead of quietly working.)
 - There are no sessions or cookies. Each request is authenticated independently.
-- **Send a descriptive `User-Agent`** that names your tool, e.g. `User-Agent: my-fix-uploader/1.0`. The site is behind Cloudflare, which rejects some default library user agents before they reach the API. Python's built-in `urllib` (`Python-urllib/3.x`) is the known case. The result is `403` with the plain-text body `error code: 1010`. curl, `requests`, Node `fetch` and Go's `net/http` currently pass, but setting your own `User-Agent` is the safe choice.
+- **Send a descriptive `User-Agent`** that names your tool, e.g. `User-Agent: my-fix-uploader/1.0`. thatfixedit.info is behind Cloudflare, which rejects some default library user agents before they reach the API. Python's built-in `urllib` (`Python-urllib/3.x`) is the known case. The result is `403` with the plain-text body `error code: 1010`. curl, `requests`, Node `fetch` and Go's `net/http` currently pass, but setting your own `User-Agent` is the safe choice.
 - Requests with a missing, malformed, invalid or revoked key get `401`. Repeated failures from one IP address are temporarily blocked with `429` (see [Limits](#7-limits)).
 
 ---
@@ -100,6 +110,13 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 The `/api/fixes/{id}` endpoints work only on **your own** fixes, even with an admin's key (admins act on other people's fixes on the site, which notifies the author). Anyone else's fix, or an ID that doesn't exist, returns `404`.
 
 Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both with a JSON error body.
+
+<a id="reading-public-fixes"></a>
+**What the API doesn't do:**
+
+- **Read other people's fixes.** The API covers your own account only. Published fixes are public web pages: `/sitemap.xml` lists every one with its last-modified date, and each fix page carries schema.org `TechArticle` JSON-LD (title, summary, author, dates, tags). There's no JSON search or browse endpoint. If you fetch pages, keep it slow, send a descriptive `User-Agent`, and honour `robots.txt`.
+- **Push notifications.** There are no webhooks. Poll [`GET /api/messages`](#get-apimessages) with `since_id` to hear about reviews and status changes.
+- **A machine-readable spec.** There's no OpenAPI file or SDK yet; this document is the reference.
 
 ---
 
@@ -587,6 +604,7 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 | Status | Meaning | What to do |
 |---|---|---|
 | `400` | Body isn't valid JSON (or isn't a JSON object) | Fix the payload |
+| `403` with `"code": "https_required"` | The request was sent over plain HTTP | Use `https://`. If a key was sent, reissue it |
 | `403` with body `error code: 1010` | Blocked by Cloudflare before reaching the API, usually because of the client's default `User-Agent` | Send a descriptive `User-Agent` header (see [Authentication](#2-authentication)) |
 | `401` | Key missing, malformed, invalid or revoked | Ask the user to check or reissue their key on the Account page |
 | `404` | Unknown `/api/` endpoint, or (for `/api/fixes/{id}`) no fix with that ID belongs to you | Check the path and ID |
@@ -630,7 +648,7 @@ There is currently no rate limit on successful requests, but please be reasonabl
 
 `summary` and `messages[].content` are rendered as Markdown. Keep the AI's Markdown as it is (code fences, lists, tables): don't convert it to plain text or HTML. That's about formatting, not content: you should still leave out irrelevant turns (see [guidelines](#10-guidelines-for-client-developers)). Supported:
 
-- Fenced code blocks with an optional language (` ```sh `), shown with a language label and a Copy button. See [code blocks and downloads](#code-blocks-and-downloads)
+- Fenced code blocks with an optional language (` ```sh `), shown with a language label and a Copy button. Any tag is accepted and shown as the label; there's no syntax highlighting. Only the tags in the [download table](#code-blocks-and-downloads) get a Download button
 - Inline `code`, **bold** (`**…**`), *italic* (`*…*`)
 - Headings (`#` … `######`), automatically demoted so they never compete with the page title
 - Ordered and unordered lists, including nested lists and code blocks inside list items
