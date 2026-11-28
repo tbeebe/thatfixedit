@@ -175,7 +175,20 @@ function api_fix_fields(array $in, array $base): array
     return $data;
 }
 
-/** The API's view of a fix. $full adds the content (summary, messages, script). */
+/**
+ * A short fingerprint of a fix's content and state: changes whenever anything a client can read or
+ * set changes (timestamps alone have one-second resolution, too coarse to detect quick edits).
+ */
+function api_fix_version(array $fix, ?array $form = null): string
+{
+    $form ??= fix_form_data($fix);
+    $tags = array_keys(parse_tags($form['tags']));
+    sort($tags);
+    return substr(sha1(json_encode([$form['title'], $form['summary'], $tags, $form['ai_used'], $form['kind'],
+        $form['kind'] === 'script' ? $form['script'] : null, $form['messages'], $fix['status'], $fix['moderation']])), 0, 16);
+}
+
+/** The API's view of a fix. $full adds the content (summary, messages, script) and its version. */
 function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = null): array
 {
     $out = [
@@ -194,6 +207,7 @@ function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = nul
         'published_at' => $fix['published_at'] ? iso_date($fix['published_at']) : null,
     ];
     if ($full) {
+        $out['version'] = api_fix_version($fix);
         $out['summary'] = $fix['summary'];
         $out['script'] = $fix['kind'] === 'script'
             ? ['code' => (string)$fix['script_code'], 'filename' => (string)$fix['script_name'], 'language' => (string)$fix['script_lang']]
@@ -265,7 +279,7 @@ function api_get_fix(string $id): never
 
 /**
  * PATCH /api/fixes/{id}  (JSON body): change only the fields you send. Same fields as POST,
- * plus "if_updated_at" (refuse with 409 if the fix changed since you read it).
+ * plus "if_version" (refuse with 409 if the fix changed since you read that version).
  *   - "messages" replaces the whole conversation; "script" fields merge into the current script.
  *   - status: omitted = keep. Publishing a draft follows the account setting, like POST.
  *   - the result goes through the same checks as a new fix; a published fix that now trips the
@@ -277,14 +291,15 @@ function api_update_fix(string $id): never
     $fix = api_own_fix($u, $id);
     $in = api_json_body();
 
-    if (isset($in['if_updated_at'])) {
-        $want = is_string($in['if_updated_at']) ? strtotime($in['if_updated_at']) : false;
-        if ($want === false) {
-            api_error(422, 'Validation failed.', ['errors' => ['"if_updated_at" must be a date like the "updated_at" you received.']]);
+    $before = fix_form_data($fix);
+    if (array_key_exists('if_version', $in)) {
+        if (!is_string($in['if_version']) || $in['if_version'] === '') {
+            api_error(422, 'Validation failed.', ['errors' => ['"if_version" must be the "version" string from GET /api/fixes/{id} or a previous update.']]);
         }
-        if ($want !== strtotime($fix['updated_at'])) {
+        if (!hash_equals(api_fix_version($fix, $before), $in['if_version'])) {
             api_error(409, 'This fix was changed after you read it. Fetch it again and re-apply your change.', [
                 'code' => 'conflict',
+                'version' => api_fix_version($fix, $before),
                 'updated_at' => iso_date($fix['updated_at']),
             ]);
         }
@@ -299,7 +314,6 @@ function api_update_fix(string $id): never
         api_error(422, 'Validation failed.', ['errors' => ['"status" must be "draft" or "published".']]);
     }
 
-    $before = fix_form_data($fix);
     $data = api_fix_fields($in, $before);
     if (array_key_exists('messages', $in)) {
         $data['messages'] = api_messages_input($in['messages']);
@@ -307,14 +321,19 @@ function api_update_fix(string $id): never
     $data = clean_fix_data($data);
 
     $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
+    $tagSet = function (string $raw): array {
+        $t = array_keys(parse_tags($raw));
+        sort($t);
+        return $t;
+    };
     $same = fn(array $a, array $b) => $a['title'] === $b['title'] && $a['summary'] === $b['summary']
-        && array_keys(parse_tags($a['tags'])) === array_keys(parse_tags($b['tags'])) && $a['ai_used'] === $b['ai_used']
+        && $tagSet($a['tags']) === $tagSet($b['tags']) && $a['ai_used'] === $b['ai_used']
         && $a['kind'] === $b['kind'] && $a['messages'] == $b['messages']
         && ($a['kind'] !== 'script' || $a['script'] == $b['script']);
     $contentSame = $same($data, clean_fix_data($before));
     if ($contentSame && ($requested === null || $requested === $fix['status'])) {
-        json_out(['action' => 'unchanged', 'message' => 'Nothing to change.', 'draft_reason' => null, 'warnings' => []]
-            + api_fix_out($fix, $tags, false));
+        json_out(['action' => 'unchanged', 'message' => 'Nothing to change.', 'draft_reason' => null, 'warnings' => [],
+            'version' => api_fix_version($fix, $before)] + api_fix_out($fix, $tags, false));
     }
 
     if ($errors = validate_fix_data($data)) {
@@ -363,6 +382,7 @@ function api_update_fix(string $id): never
         'message' => ($new['status'] === 'published' ? 'Updated: ' : 'Updated (draft): ') . $out['url'] . ($reason ? ". $reason" : ''),
         'draft_reason' => $reason,
         'warnings' => $warnings,
+        'version' => api_fix_version($new),
     ] + $out);
 }
 
@@ -484,6 +504,7 @@ function api_create_fix(): never
         'draft_reason' => $reason,
         'held_for_review' => $held,
         'warnings' => $warnings,
+        'version' => api_fix_version($fix),
     ], 201);
 }
 
