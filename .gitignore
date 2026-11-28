@@ -9,5 +9,4 @@ index.html
 .DS_Store
 *.swp
 
-# One-off data-import tools are kept outside this repo (and outside the web root)
-bin/import-*.php
+# One-off tools are kept outside this repo (and outside the web root)
