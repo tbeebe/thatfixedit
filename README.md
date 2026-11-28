@@ -107,3 +107,10 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `bin/migrate.php` | Applies new migrations (`git pull && php bin/migrate.php`) |
 | `bin/create-user.php` | CLI user creation |
 | `docs/API.md` | API reference for third-party developers |
+
+## License
+
+[MIT](LICENSE). You're free to use, modify and redistribute this code, including commercially, as long as the copyright
+and license notice in [LICENSE](LICENSE) stays with it.
+
+The license covers the code in this repository, not the fixes that contributors publish on thatfixedit.info.
