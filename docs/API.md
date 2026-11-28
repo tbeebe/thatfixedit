@@ -87,7 +87,7 @@ This header is also accepted:
 X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 ```
 
-- **HTTPS is required.** A request to the API over plain HTTP gets `403` with `"code": "https_required"`. If you sent a key with it, it crossed the network unencrypted, so reissue it. (Web pages on thatfixedit.info are redirected from HTTP to HTTPS; API requests aren't, so that a misconfigured client fails instead of quietly working.)
+- **HTTPS is required.** Always use an `https://` URL. On thatfixedit.info, Cloudflare answers plain HTTP with a `301` redirect to HTTPS, but by then the key has already crossed the network unencrypted (and many clients turn a redirected `POST` into a `GET`). An install without such a proxy refuses API requests over plain HTTP with `403` and `"code": "https_required"`. Either way, if a key was sent over HTTP, reissue it.
 - There are no sessions or cookies. Each request is authenticated independently.
 - **Send a descriptive `User-Agent`** that names your tool, e.g. `User-Agent: my-fix-uploader/1.0`. thatfixedit.info is behind Cloudflare, which rejects some default library user agents before they reach the API. Python's built-in `urllib` (`Python-urllib/3.x`) is the known case. The result is `403` with the plain-text body `error code: 1010`. curl, `requests`, Node `fetch` and Go's `net/http` currently pass, but setting your own `User-Agent` is the safe choice.
 - Requests with a missing, malformed, invalid or revoked key get `401`. Repeated failures from one IP address are temporarily blocked with `429` (see [Limits](#7-limits)).
