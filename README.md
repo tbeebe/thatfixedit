@@ -108,6 +108,15 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `bin/create-user.php` | CLI user creation |
 | `docs/API.md` | API reference for third-party developers |
 
+## How this was built
+
+Most of the code in this repository was written by Claude (Anthropic's AI model), using Claude Code, under the direction of the
+maintainer, who decided what to build and how it should work. Every commit made this way carries a `Co-Authored-By: Claude` trailer,
+so `git log` shows exactly which changes were AI-assisted.
+
+As with any code, review it before you rely on it, especially the security-related parts (login, API keys, the private-info scan
+and the moderation filters).
+
 ## License
 
 [MIT](LICENSE). You're free to use, modify and redistribute this code, including commercially, as long as the copyright
