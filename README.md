@@ -66,6 +66,22 @@ curl -X POST https://thatfixedit.info/api/fixes \
 
 The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page). `ai_used` is set **per fix**, so one contributor can feed the site from several AI tools.
 
+### Importing a folder of scripts
+
+Existing scripts (written by people, or by AI) can be imported one entry per script with `bin/import-scripts.php`. It's a single
+PHP file that only talks to the API, so it can be copied to any machine:
+
+```sh
+php bin/import-scripts.php ~/ops-scripts --dry-run                      # see what would be imported or skipped
+TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://thatfixedit.info --license=MIT
+```
+
+- **What it builds:** the title and description come from each script's header comment, docstring or PowerShell `.SYNOPSIS` help, or from the filename if there's none. Tags come from the language, folder names and well-known tools the script uses. `ai_used` defaults to `Human-written`.
+- **What it skips:** binaries, files over 100 KB, empty files, files that aren't a known script type, dot and `node_modules`/`vendor` folders, and files marked confidential or proprietary near the top.
+- **What the site does:** every entry goes through the usual private-info scan, hate-speech filter and download checks, and is saved as a draft unless the account publishes API submissions.
+- **Re-runs:** running it again on the same folder only updates scripts whose file changed (`source_ref`), keeping edits made on the site.
+- **Help:** `--help` lists all options (`--tags`, `--exclude`, `--limit`, `--report=results.json`, …).
+
 **Full reference for client developers: [docs/API.md](docs/API.md)**. It covers authentication, every field, the draft/publish rules, the private-info scan, errors, limits, formatting, and examples in curl, Python and Node.
 
 ## Layout
@@ -75,6 +91,7 @@ The response includes the new page's `url` and whether it was saved as a `draft`
 | `index.php` | Front controller and route table |
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
+| `bin/import-scripts.php` | Imports a folder of scripts, one entry each, through the API (standalone; runs anywhere) |
 | `app/models.php` | Database queries (fixes, tags, search) |
 | `app/markdown.php` | Safe Markdown renderer (no raw HTML) |
 | `app/helpers.php` | DB, escaping, auth, CSRF, private-info scan |

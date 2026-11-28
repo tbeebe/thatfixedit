@@ -19,6 +19,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [GET /api/me](#get-apime)
    - [GET /api/messages](#get-apimessages)
    - [POST /api/fixes](#post-apifixes)
+   - [Script entries](#script-entries)
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
@@ -227,6 +228,9 @@ Content-Type: application/json
 | `tags` | array of strings, or a comma-separated string | no | Topics such as `["AIX", "printing"]`. Max 10 tags, each up to 50 characters. Duplicates (case-insensitive) are merged. Tags become browsable pages (`/tag/aix`). |
 | `status` | `"draft"` \| `"published"` | no | What you'd like to happen. The user's account setting can override it. See [section 4](#4-draft-vs-published). Any other value returns `422`. |
 | `ack_sensitive` | boolean | no | Default `false`. Set `true` to publish even if the private-info scan finds something. Only send this after a human has confirmed the content is safe. See [section 5](#5-private-information-scan). |
+| `kind` | `"chat"` \| `"script"` | no | Default `"chat"`. `"script"` makes a [script entry](#script-entries): a script plus a description, with no conversation required. Sending a `script` object implies `"script"`. |
+| `script` | object | for scripts | `{"code": "...", "filename": "rotate_logs.sh", "language": "bash"}`. See [Script entries](#script-entries). |
+| `source_ref` | string | no (scripts only) | Your stable ID for the source file, max 255 characters, e.g. `"ops-scripts:backup/rotate_logs.sh"`. Sending the same `source_ref` again updates that entry instead of creating a duplicate. |
 
 Unknown fields are ignored.
 
@@ -256,17 +260,57 @@ Content-Type: application/json; charset=utf-8
 
 | Field | Type | Description |
 |---|---|---|
+| `action` | `"created"` \| `"updated"` \| `"unchanged"` | `"created"` for a new fix (HTTP 201). `"updated"` / `"unchanged"` (HTTP 200) only for script re-imports with a `source_ref` |
 | `id` | integer | Fix ID |
 | `url` | string | The page's permanent public URL. For a draft, this URL only works for the owner (and admins) while logged in, until it's published. |
 | `edit_url` | string | Where the user can review, edit and publish it (login required) |
 | `status` | `"draft"` \| `"published"` | What the fix **actually** became. Always check this; don't assume your requested `status` was honoured. |
+| `kind` | `"chat"` \| `"script"` | The entry type |
 | `ai_used` | string \| null | The AI name as stored (well-known names get canonical casing, e.g. `"chatgpt"` → `"ChatGPT"`), or `null` if not given |
 | `message` | string | One human-readable sentence, suitable to show the user as-is |
 | `draft_reason` | string \| null | Why it was saved as a draft; `null` when published |
 | `held_for_review` | boolean | `true` if the [hate-speech filter](#hate-speech-filter) held it for an admin. It stays a draft, and the user can't publish it, until an admin approves it. |
 | `warnings` | array of strings | Possible private information that was found, e.g. `"IPv4 address: 10.1.2.3"`. Can be non-empty even when published (with `ack_sensitive`). |
 
-Each successful call creates a **new** fix, so retrying a successful request makes a duplicate. See [guidelines](#10-guidelines-for-client-developers).
+Each successful call creates a **new** fix, so retrying a successful request makes a duplicate (except script entries sent with a `source_ref`). See [guidelines](#10-guidelines-for-client-developers).
+
+<a id="script-entries"></a>
+### Script entries
+
+A script entry is a standalone script with a description: for example, a script someone wrote by hand years ago, or one an AI produced. It needs no conversation. The page shows the description ("What it does"), then the script with a **Download** button named after the original file.
+
+```json
+{
+  "kind": "script",
+  "title": "Rotate and compress nginx logs older than a week",
+  "summary": "Moves old logs into an archive folder, gzips them and reloads nginx.\n\n```\nrotate_nginx_logs.sh [days]\n```",
+  "tags": ["bash", "nginx", "logs"],
+  "ai_used": "Human-written",
+  "script": {
+    "code": "#!/bin/bash\nset -euo pipefail\n...",
+    "filename": "rotate_nginx_logs.sh",
+    "language": "bash"
+  },
+  "source_ref": "ops-scripts:backup/rotate_nginx_logs.sh"
+}
+```
+
+| Field | Description |
+|---|---|
+| `summary` | Required. What the script does, when you'd use it, and how to run it (Markdown). |
+| `script.code` | Required. The script, max 1 MB (downloads are offered up to 100 KB). It goes through the private-info scan and the hate-speech filter like everything else. |
+| `script.filename` | Optional. Shown on the page and used as the download name, reduced to letters, digits, `-` and `_` plus an allowlisted extension (see [Code blocks and downloads](#code-blocks-and-downloads)). |
+| `script.language` | Optional. A language tag such as `bash` or `powershell`. If omitted, it's worked out from the filename, then from a `#!` line. Unknown languages are shown without a Download button. |
+| `messages` | Optional for scripts. If you have the AI conversation that produced the script, send it too and it's shown below the script. |
+| `ai_used` | `"Human-written"` for scripts people wrote themselves (`"human"`, `"none"` and `"by hand"` are accepted and stored as `"Human-written"`). Shown as "Written by a person". For AI-made scripts, name the AI as usual. |
+
+**Re-importing (`source_ref`).** Use a `source_ref` that stays the same for the same file, e.g. `collection-name:relative/path`. When the same user sends it again:
+
+- **Same script as last time** → `200`, `"action": "unchanged"`. Nothing changes.
+- **Script changed** → `200`, `"action": "updated"`. Only the script is replaced. The title, description, tags, AI used and status stay as they are on the site, so edits made there aren't lost. If the entry was published and the new script is flagged by the private-info scan (without `ack_sensitive`), it goes back to **draft**. If it trips the hate-speech filter, it's held for review.
+- "The same script" means the same as the version *last imported*. Changing the script in the site's editor doesn't make the next import overwrite it; only a change to the source file does.
+
+To import a whole folder of scripts, use [`bin/import-scripts.php`](../bin/import-scripts.php). It's a single PHP file you can copy anywhere, and it builds each entry's title, description and tags from the script's header comment.
 
 ---
 
@@ -304,6 +348,7 @@ Key points:
 - **Canonical casing.** These names are matched case-insensitively and stored in their canonical form: `Claude`, `ChatGPT`, `Gemini`, `Microsoft Copilot`, `GitHub Copilot`, `Grok`, `Perplexity`, `Meta AI`, `Mistral`, `DeepSeek`, `Llama`, `Qwen`. Anything else is stored as sent (whitespace collapsed).
 - **Where it shows up.** "Solved with *X*" in the page header and in listings; the AI's replies in the conversation are labelled *X*. If omitted, the replies are labelled "AI".
 - **Mixed conversations.** If one conversation genuinely involved more than one AI, name them all, e.g. `"Claude + ChatGPT"`.
+- **Human-written.** For things people wrote themselves (mostly [script entries](#script-entries)), send `"Human-written"`. It's shown as "Written by a person", and search can filter on it.
 - Contributors can change it later in the site's editor.
 
 ---
