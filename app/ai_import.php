@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 const AI_IMPORT_DEFAULT_MODEL = 'claude-opus-5-5';
 const AI_IMPORT_DAILY_LIMIT = 50;           // per user, rolling 24 hours (config: ai_import_daily_limit)
-const AI_IMPORT_MAX_FILE = 10_000_000;      // bytes; also capped by PHP's upload_max_filesize
+const AI_IMPORT_MAX_FILE = 10 << 20;        // 10 MB (MiB, as PHP counts upload_max_filesize); PHP's own limit may be lower
 const AI_IMPORT_MAX_CHARS = 300_000;        // text sent to Claude (about 75,000 tokens)
 const AI_IMPORT_MIN_CHARS = 40;
 const AI_IMPORT_EXTS = ['eml', 'pdf', 'docx', 'txt', 'text', 'md', 'log', 'html', 'htm'];
@@ -65,6 +65,12 @@ function ai_import_max_upload(): int
     return min($caps);
 }
 
+/** Size for messages: 2097152 → "2" (MB as PHP counts them). */
+function ai_import_mb(int $bytes): string
+{
+    return rtrim(rtrim(number_format($bytes / 1048576, 1), '0'), '.');
+}
+
 /** What the editor needs to show the import panel, or null when this user can't use it. */
 function ai_import_panel(?array $user): ?array
 {
@@ -75,7 +81,7 @@ function ai_import_panel(?array $user): ?array
     return [
         'left' => max(0, $limit - ai_import_used_today((int)$user['id'])),
         'limit' => $limit,
-        'max_mb' => rtrim(rtrim(number_format(ai_import_max_upload() / 1_000_000, 1), '0'), '.'),
+        'max_mb' => ai_import_mb(ai_import_max_upload()),
     ];
 }
 
@@ -100,7 +106,7 @@ function ai_import_read_input(?array $file, string $pasted): array
     }
 
     $max = ai_import_max_upload();
-    $mb = rtrim(rtrim(number_format($max / 1_000_000, 1), '0'), '.');
+    $mb = ai_import_mb($max);
     switch ((int)$file['error']) {
         case UPLOAD_ERR_OK:
             break;
