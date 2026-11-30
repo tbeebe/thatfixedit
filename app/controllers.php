@@ -274,7 +274,7 @@ function empty_fix_form(): array
 {
     return [
         'title' => '', 'summary' => '', 'tags' => '', 'ai_used' => null, 'status' => 'published',
-        'kind' => 'chat', 'script' => ['code' => '', 'lang' => '', 'name' => ''],
+        'kind' => 'chat', 'script' => ['code' => '', 'lang' => '', 'name' => ''], 'article' => '',
         'messages' => [['role' => 'user', 'content' => ''], ['role' => 'assistant', 'content' => '']],
     ];
 }
@@ -291,6 +291,7 @@ function fix_form_data(array $fix): array
         'status' => $fix['status'],
         'kind' => $fix['kind'],
         'script' => ['code' => (string)$fix['script_code'], 'lang' => (string)$fix['script_lang'], 'name' => (string)$fix['script_name']],
+        'article' => (string)($fix['article_body'] ?? ''),
         'messages' => fix_messages((int)$fix['id']),
     ];
 }
@@ -316,7 +317,8 @@ function read_fix_form(): array
         'tags'    => trim((string)($_POST['tags'] ?? '')),
         'ai_used' => normalize_ai_used($_POST['ai_used'] ?? null),
         'status'  => ($_POST['status'] ?? '') === 'draft' ? 'draft' : 'published',
-        'kind'    => ($_POST['kind'] ?? '') === 'script' ? 'script' : 'chat',
+        'kind'    => in_array($_POST['kind'] ?? '', FIX_KINDS, true) ? $_POST['kind'] : 'chat',
+        'article' => trim(str_replace("\r\n", "\n", (string)($_POST['article'] ?? ''))),
         'script'  => script_input(['code' => $_POST['script_code'] ?? '', 'lang' => $_POST['script_lang'] ?? '', 'name' => $_POST['script_name'] ?? '']),
         'messages' => [],
     ];
@@ -364,7 +366,13 @@ function clean_fix_data(array $data): array
         $data['script']['code'] = rtrim(preg_replace('/^(\s*\n)+/', '', clean_fix_text($data['script']['code'])) ?? '');
         $data['script']['name'] = char_cut(trim(clean_fix_text($data['script']['name'])), 150);
     }
+    if (isset($data['article'])) {
+        $data['article'] = trim(clean_fix_text((string)$data['article']));
+    }
     $data['messages'] = array_values(array_filter($data['messages'], fn($m) => $m['content'] !== ''));
+    if (($data['kind'] ?? 'chat') === 'article') {
+        $data['messages'] = []; // an article has no conversation
+    }
     return $data;
 }
 
@@ -380,14 +388,26 @@ function validate_fix_data(array $data): array
     if (char_len((string)($data['ai_used'] ?? '')) > 60) {
         $errors[] = '"AI used" is too long (60 characters max).';
     }
-    $isScript = ($data['kind'] ?? 'chat') === 'script';
+    $kind = $data['kind'] ?? 'chat';
+    $isScript = $kind === 'script';
     if ($data['summary'] === '') {
-        $errors[] = $isScript
-            ? 'Add a description: what the script does and when you\'d use it. It\'s what readers (and Google) see first.'
-            : '"The Fix" summary is required — it\'s what readers (and Google) see first.';
+        $errors[] = match ($kind) {
+            'script' => 'Add a description: what the script does and when you\'d use it. It\'s what readers (and Google) see first.',
+            'article' => 'Add a short summary ("In short"): what the article covers or solves. It\'s what readers (and Google) see first.',
+            default => '"The Fix" summary is required — it\'s what readers (and Google) see first.',
+        };
     }
     if (strlen($data['summary']) > 60_000) { // bytes: the column holds 64 KB
-        $errors[] = ($isScript ? 'Description' : '"The Fix" summary') . ' is too long (60,000 bytes max, about 60,000 characters of English). Put long output in the conversation instead.';
+        $errors[] = match ($kind) { 'script' => 'Description', 'article' => 'The "In short" summary', default => '"The Fix" summary' }
+            . ' is too long (60,000 bytes max, about 60,000 characters of English).'
+            . ($kind === 'article' ? ' Keep it short and put the rest in the article.' : ' Put long output in the conversation instead.');
+    }
+    if ($kind === 'article') {
+        if (trim((string)($data['article'] ?? '')) === '') {
+            $errors[] = 'Paste the article.';
+        } elseif (strlen((string)$data['article']) > 1_000_000) {
+            $errors[] = 'Article is too large (1,000,000 bytes max).';
+        }
     }
     if ($isScript) {
         if (trim($data['script']['code']) === '') {
@@ -395,8 +415,8 @@ function validate_fix_data(array $data): array
         } elseif (strlen($data['script']['code']) > 1_000_000) {
             $errors[] = 'Script is too large (1,000,000 bytes max).';
         }
-    } elseif (count($data['messages']) < 2) {
-        $errors[] = 'Add at least one question and one answer to the conversation.';
+    } elseif ($kind === 'chat' && count($data['messages']) < 2) {
+        $errors[] = 'Add at least one question and one answer to the conversation. (Sharing something you wrote, with no conversation? Choose "An article or write-up".)';
     }
     if (strlen(implode('', array_column($data['messages'], 'content'))) > 2_000_000) {
         $errors[] = 'Conversation is too large (2,000,000 bytes max).';
@@ -407,7 +427,8 @@ function validate_fix_data(array $data): array
 function fix_sensitive_scan(array $data): array
 {
     $script = ($data['kind'] ?? 'chat') === 'script' ? $data['script']['code'] . "\n" : '';
-    return sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . $script . implode("\n", array_column($data['messages'], 'content')));
+    $article = ($data['kind'] ?? 'chat') === 'article' ? (string)$data['article'] . "\n" : '';
+    return sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . $script . $article . implode("\n", array_column($data['messages'], 'content')));
 }
 
 /** $import: 'import_error' (message) or 'import_done' (source, resolved, note) for the document-import panel. */
@@ -416,12 +437,12 @@ function editor(array $form, array $errors, array $warnings, ?array $fix, array 
     if (count($form['messages']) === 0) {
         $form['messages'] = empty_fix_form()['messages'];
     }
-    $form += ['kind' => 'chat', 'script' => empty_fix_form()['script']];
+    $form += ['kind' => 'chat', 'script' => empty_fix_form()['script'], 'article' => ''];
     $aiPanel = $fix ? null : ai_import_panel(current_user());
     render('editor', compact('form', 'errors', 'warnings', 'fix', 'aiPanel', 'import'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
-        'scripts' => ['/assets/editor.js?v=2'],
+        'scripts' => ['/assets/editor.js?v=3'],
     ]);
 }
 

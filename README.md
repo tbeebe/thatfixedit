@@ -42,8 +42,8 @@ Mark an account as a test account on `/admin/users` and its fixes are labelled "
 
 ## Document import with Claude (optional)
 
-Contributors can upload an email thread, support ticket, chat transcript or notes and have Claude turn it into a draft:
-title, fix, tags and the conversation as turns, with names, email addresses, IPs, hostnames, phone numbers and similar
+Contributors can upload an email thread, support ticket, chat transcript, notes or an article they wrote and have Claude turn it
+into a draft: title, summary, tags, and the conversation as turns (or, for an article, the article itself), with names, email addresses, IPs, hostnames, phone numbers and similar
 details replaced by placeholders. The editor opens pre-filled and nothing is saved until the contributor saves it, so the
 private-info scan, hate-speech filter and draft/publish rules all still apply.
 

@@ -26,10 +26,11 @@ CREATE TABLE IF NOT EXISTS fixes (
     title         VARCHAR(200) NOT NULL,
     summary       TEXT         NOT NULL,           -- "The Fix" (markdown)
     ai_used       VARCHAR(60)  NULL,               -- AI tool used, per fix ("Claude", "ChatGPT"...); "Human-written"; NULL = unspecified
-    kind          ENUM('chat','script') NOT NULL DEFAULT 'chat',  -- script = standalone script + description, no conversation needed
+    kind          ENUM('chat','script','article') NOT NULL DEFAULT 'chat',  -- script = script + description; article = write-up; neither needs a conversation
     script_lang   VARCHAR(30)  NULL,               -- script entries: language tag (bash, python...)
     script_name   VARCHAR(150) NULL,               -- script entries: original filename (download name)
     script_code   MEDIUMTEXT   NULL,               -- script entries: the script itself
+    article_body  MEDIUMTEXT   NULL,               -- article entries: the article (Markdown)
     source_ref    VARCHAR(255) NULL,               -- importer's id for the source file (re-imports update, not duplicate)
     source_hash   CHAR(40)     NULL,               -- sha1 of the imported script, to skip unchanged files
     body_text     MEDIUMTEXT   NOT NULL,           -- all message text, for full-text search

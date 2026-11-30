@@ -12,8 +12,9 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 
 <?php if (!empty($import['import_done'])): $done = $import['import_done']; ?>
   <div class="alert alert-info">
-    <strong>Converted<?= $done['source'] !== '' ? ' from ' . e($done['source']) : '' ?> by Claude.</strong>
-    Check everything before saving, especially that names, addresses and other private details were removed. It's set to save as a draft.
+    <strong>Converted<?= $done['source'] !== '' ? ' from ' . e($done['source']) : '' ?> by Claude<?= !empty($done['article']) ? ' as an article' : '' ?>.</strong>
+    <?php if (!empty($done['article'])): ?>Check that the article below matches your original (nothing left out or reworded) and that the "In short" summary is right.
+    <?php else: ?>Check everything before saving, especially that names, addresses and other private details were removed.<?php endif; ?> It's set to save as a draft.
     <?php if (!$done['resolved']): ?><br><strong>The document doesn't show a confirmed fix.</strong> Only share it if you know what solved it.<?php endif; ?>
     <?php if ($done['note'] !== ''): ?><br>Claude's note: <?= e($done['note']) ?><?php endif; ?>
   </div>
@@ -36,8 +37,8 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 <details class="card ai-import"<?= !empty($import['import_error']) ? ' open' : '' ?>>
   <summary>Import from an email or document <small class="muted">(converted by Claude)</small></summary>
   <?php if (!empty($import['import_error'])): ?><div class="alert"><?= e($import['import_error']) ?></div><?php endif; ?>
-  <p class="muted">Upload an email thread, support ticket, chat transcript or notes, and Claude will turn it into a draft below:
-    title, fix, tags and the conversation, with names, addresses and other personal details replaced. Nothing is saved until you
+  <p class="muted">Upload or paste an email thread, support ticket, chat transcript, notes or an article you wrote, and Claude will turn it
+    into a draft below: title, summary, tags, and the conversation (with names, addresses and other personal details replaced) or the article. Nothing is saved until you
     review it and click Save. The document is sent to Anthropic to be converted.</p>
   <form method="post" action="/submit/import" enctype="multipart/form-data" class="form">
     <?= csrf_field() ?>
@@ -45,7 +46,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
       <input type="file" name="doc" accept=".eml,.pdf,.docx,.txt,.text,.md,.log,.html,.htm">
     </label>
     <label>…or paste the text
-      <textarea name="pasted" rows="5" placeholder="Paste an email thread or chat here"></textarea>
+      <textarea name="pasted" rows="5" placeholder="Paste an email thread, chat or article here"></textarea>
     </label>
     <div class="ai-import-go">
       <button class="btn"<?= $aiPanel['left'] > 0 ? '' : ' disabled' ?>>Convert with Claude</button>
@@ -55,14 +56,15 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 </details>
 <?php endif; ?>
 
-<?php $isScript = $form['kind'] === 'script'; ?>
+<?php $kindNow = in_array($form['kind'], FIX_KINDS, true) ? $form['kind'] : 'chat'; ?>
 <form method="post" action="<?= e($action) ?>" class="form editor" id="fix-form">
   <?= csrf_field() ?>
 
   <fieldset class="kind-pick">
     <legend>What are you sharing?</legend>
-    <label class="check"><input type="radio" name="kind" value="chat" <?= $isScript ? '' : 'checked' ?>> An AI conversation that fixed something</label>
-    <label class="check"><input type="radio" name="kind" value="script" <?= $isScript ? 'checked' : '' ?>> A script (yours or AI-made) with a description</label>
+    <label class="check"><input type="radio" name="kind" value="chat" <?= $kindNow === 'chat' ? 'checked' : '' ?>> A conversation that fixed something (with an AI, or people by email or chat)</label>
+    <label class="check"><input type="radio" name="kind" value="script" <?= $kindNow === 'script' ? 'checked' : '' ?>> A script (yours or AI-made) with a description</label>
+    <label class="check"><input type="radio" name="kind" value="article" <?= $kindNow === 'article' ? 'checked' : '' ?>> An article or write-up (a how-to, primer or explanation, no conversation)</label>
   </fieldset>
 
   <?php if ($warnings): ?>
@@ -82,7 +84,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
            placeholder="How do I change the driver used by an AIX 7.2 print queue?">
   </label>
 
-  <label><span data-kind="chat">The fix <small>— a short summary of what actually worked (Markdown supported)</small></span><span data-kind="script">Description <small>— what the script does, when to use it, how to run it (Markdown supported)</small></span>
+  <label><span data-kind="chat">The fix <small>— a short summary of what actually worked (Markdown supported)</small></span><span data-kind="script">Description <small>— what the script does, when to use it, how to run it (Markdown supported)</small></span><span data-kind="article">In short <small>— a few sentences on what the article covers or solves; shown first and in search results (Markdown supported)</small></span>
     <textarea name="summary" rows="7" required placeholder="Use chvirprt to change the attachment type, then restart the queue:&#10;&#10;```&#10;chvirprt -q myqueue -d myqueue_dev -a ...&#10;```"><?= e($form['summary']) ?></textarea>
   </label>
 
@@ -95,6 +97,12 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
       <datalist id="ai-suggestions"><?php foreach (AI_SUGGESTIONS as $ai): ?><option value="<?= e($ai) ?>"><?php endforeach; ?></datalist>
     </label>
   </div>
+
+  <fieldset class="article-edit" data-kind="article">
+    <legend>Article</legend>
+    <p class="muted">The full article, in Markdown: <code>##</code> headings, lists, tables and code blocks tagged with their language (<code>```sql</code>) all work.</p>
+    <textarea name="article" rows="20" placeholder="## Background&#10;&#10;..."><?= e($form['article'] ?? '') ?></textarea>
+  </fieldset>
 
   <fieldset class="script-edit" data-kind="script">
     <legend>Script</legend>
@@ -110,7 +118,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <textarea name="script_code" rows="14" class="mono" spellcheck="false" placeholder="#!/bin/bash&#10;..."><?= e($form['script']['code']) ?></textarea>
   </fieldset>
 
-  <fieldset class="turns">
+  <fieldset class="turns" data-kind="chat script">
     <legend>Conversation<span data-kind="script"> (optional: the AI chat that produced the script, if any)</span></legend>
     <p class="muted">One box per message, in order. Paste the AI's replies as-is: Markdown, code blocks, lists and tables are kept. Empty boxes are ignored.</p>
     <div id="turns">

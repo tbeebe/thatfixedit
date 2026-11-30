@@ -29,6 +29,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [POST /api/messages/read](#post-apimessagesread)
    - [POST /api/fixes](#post-apifixes)
    - [Script entries](#script-entries)
+   - [Article entries](#article-entries)
    - [GET /api/fixes](#get-apifixes)
    - [GET /api/fixes/{id}](#get-apifixesid)
    - [PATCH /api/fixes/{id}](#patch-apifixesid)
@@ -284,15 +285,16 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 |---|---|---|---|
 | `title` | string | **yes** | Max 200 characters (longer: `422`, not cut). Phrase it as the question someone would type into a search engine. It becomes the page title and URL slug. Whitespace is collapsed. |
 | `summary` | string (Markdown) | **yes** | The "The fix" box at the top of the page: a short statement of what actually solved the problem. Also used as the search-engine description. A few sentences plus the key command(s) is ideal. Max 60,000 bytes (`422`). |
-| `messages` | array | **yes** (chats) | The conversation in order. **Rule:** after empty and whitespace-only messages are removed, at least **two** must remain. Roles aren't checked, so two `"user"` messages pass, but a useful page has at least one question and one answer. Not required for [script entries](#script-entries). |
+| `messages` | array | **yes** (chats) | The conversation in order. **Rule:** after empty and whitespace-only messages are removed, at least **two** must remain. Roles aren't checked, so two `"user"` messages pass, but a useful page has at least one question and one answer. Not required for [script entries](#script-entries); ignored for [article entries](#article-entries). |
 | `messages[].role` | string | **yes** | `"user"` for the person asking, `"assistant"` for the AI. `"claude"` is accepted as an alias for `"assistant"`. **Any other value is treated as `"user"`.** Put the AI's name in `ai_used`, not in `role`. |
 | `messages[].content` | string (Markdown) | **yes** | The message text. Messages that are empty or whitespace-only are silently dropped. |
 | `ai_used` | string | no (recommended) | Which AI the conversation was with, **set per fix**, e.g. `"Claude"`, `"ChatGPT"`, `"Gemini 2.5 Pro"`. Max 60 characters (longer: `422`). Shown on the page and used to label the AI's replies. Omitted or empty means unspecified, shown as "AI". See [AI used](#ai-used). |
 | `tags` | array of strings, or a comma-separated string | no | Topics such as `["AIX", "printing"]`. Max 10 tags, each up to 50 characters. These two limits **don't** cause an error: longer tags are cut to 50 characters, and tags after the 10th are dropped. Check `tags` in the response if it matters. Duplicates (case-insensitive) are merged. Tags become browsable pages (`/tag/aix`). |
 | `status` | `"draft"` \| `"published"` | no | What you'd like to happen. The user's account setting can override it. See [section 4](#4-draft-vs-published). Any other value returns `422`. |
 | `ack_sensitive` | boolean | no | Default `false`. Set `true` to publish even if the private-info scan finds something. Only send this after a human has confirmed the content is safe. See [section 5](#5-private-information-scan). |
-| `kind` | `"chat"` \| `"script"` | no | Default `"chat"`. `"script"` makes a [script entry](#script-entries): a script plus a description, with no conversation required. Sending a `script` object implies `"script"`. |
+| `kind` | `"chat"` \| `"script"` \| `"article"` | no | Default `"chat"`. `"script"` makes a [script entry](#script-entries): a script plus a description, with no conversation required. `"article"` makes an [article entry](#article-entries): a write-up with a short summary. Sending a `script` object implies `"script"`, and an `article` string implies `"article"`. |
 | `script` | object | for scripts | `{"code": "...", "filename": "rotate_logs.sh", "language": "bash"}`. See [Script entries](#script-entries). |
+| `article` | string | for articles | The article, as Markdown. See [Article entries](#article-entries). |
 | `source_ref` | string | no (scripts only) | Your stable ID for the source file, max 255 characters, e.g. `"ops-scripts:backup/rotate_logs.sh"`. Sending the same `source_ref` again updates that entry instead of creating a duplicate. |
 
 Unknown fields are ignored.
@@ -331,7 +333,7 @@ Content-Type: application/json; charset=utf-8
 | `url` | string | The page's permanent public URL. For a draft, this URL only works for the owner (and admins) while logged in, until it's published. |
 | `edit_url` | string | Where the user can review, edit and publish it (login required) |
 | `status` | `"draft"` \| `"published"` | What the fix **actually** became. Always check this; don't assume your requested `status` was honoured. |
-| `kind` | `"chat"` \| `"script"` | The entry type |
+| `kind` | `"chat"` \| `"script"` \| `"article"` | The entry type |
 | `ai_used` | string \| null | The AI name as stored (well-known names get canonical casing, e.g. `"chatgpt"` → `"ChatGPT"`), or `null` if not given |
 | `message` | string | One human-readable sentence, suitable to show the user as-is |
 | `draft_reason` | string \| null | Why it was saved as a draft; `null` when published |
@@ -379,6 +381,29 @@ A script entry is a standalone script with a description: for example, a script 
 
 To import a whole folder of scripts, use [`bin/import-scripts.php`](../bin/import-scripts.php). It's a single PHP file you can copy anywhere, and it builds each entry's title, description and tags from the script's header comment.
 
+<a id="article-entries"></a>
+### Article entries
+
+An article entry is something one author wrote as a piece: a how-to, primer, guide, explanation or runbook. It has no conversation. The page shows the summary ("In short") and then the article.
+
+```json
+{
+  "kind": "article",
+  "title": "A primer on smart blobs in Informix",
+  "summary": "What smart blobs are, how they're stored in sbspaces, and how to create and manage them.",
+  "tags": ["Informix", "smart blobs", "sbspace"],
+  "ai_used": "Human-written",
+  "article": "## What is a smart blob?\n\nA smart large object ...\n\n```sql\nCREATE TABLE ...\n```"
+}
+```
+
+| Field | Description |
+|---|---|
+| `summary` | Required. Two to four sentences on what the article covers and what the reader will be able to do (Markdown). It's shown first and used in search results. |
+| `article` | Required. The article as Markdown, max 1,000,000 bytes. Headings, lists, tables and code blocks render as in the rest of the site, and tagged code blocks get Download buttons. It goes through the private-info scan and the hate-speech filter like everything else. |
+| `messages` | Ignored: an article has no conversation. |
+| `ai_used` | `"Human-written"` for articles people wrote themselves. If an AI wrote it, name the AI. |
+
 ---
 
 ### GET /api/fixes
@@ -388,7 +413,7 @@ Your own fixes, most recently changed first.
 | Query parameter | Description |
 |---|---|
 | `status` | `draft` or `published` |
-| `kind` | `chat` or `script` |
+| `kind` | `chat`, `script` or `article` |
 | `source_ref` | Only the script entry with this `source_ref` |
 | `limit` | 1–100, default 50 |
 | `offset` | Skip this many, default 0. Use `next_offset` from the previous page. |
@@ -441,6 +466,7 @@ One of your fixes, with everything in it, in the same shape you'd send: the list
   "version": "d201b927af4d25bc",
   "summary": "The driver belongs to the **virtual printer**, not the queue. Remove it with `rmvirprt` and recreate it with `mkvirprt -t <model>`, then restart the queue.",
   "script": null,
+  "article": null,
   "messages": [
     { "role": "user", "content": "How do I change the driver used for an AIX 7.2 print queue?" },
     { "role": "assistant", "content": "On AIX 7.2 the driver is tied to the virtual printer..." }
@@ -468,7 +494,7 @@ curl -X PATCH https://thatfixedit.info/api/fixes/12 \
 | `title`, `summary`, `ai_used`, `tags` | Replaced with what you send (`tags` replaces the whole list; `"ai_used": null` clears it) |
 | `messages` | Replaces the **whole** conversation. To change one message, `GET` the fix, edit the list and send it all back. |
 | `script` | Fields you send (`code`, `filename`, `language`) replace those in the current script; the rest stay. A new `filename` without a `language` re-detects the language. |
-| `kind` | `"chat"` or `"script"`. The result must still be valid (a chat needs a conversation, a script needs code). |
+| `kind` | `"chat"`, `"script"` or `"article"`. The result must still be valid (a chat needs a conversation, a script needs code, an article needs its text). |
 | `status` | Omit to keep the current status. `"draft"` unpublishes. `"published"` follows the same rules as `POST`: if the account saves API submissions as drafts, a draft **can't** be published from the API (it stays a draft, with a `draft_reason`). |
 | `ack_sensitive` | As for `POST` |
 | `if_version` | Optional. The `version` you last read. If the fix has changed since, nothing is saved and you get `409` with `"code": "conflict"` and the current `version`. |
@@ -524,7 +550,7 @@ Key points:
 - **Canonical casing.** These names are matched case-insensitively and stored in their canonical form: `Claude`, `ChatGPT`, `Gemini`, `Microsoft Copilot`, `GitHub Copilot`, `Grok`, `Perplexity`, `Meta AI`, `Mistral`, `DeepSeek`, `Llama`, `Qwen`. Anything else is stored as sent (whitespace collapsed).
 - **Where it shows up.** "Solved with *X*" in the page header and in listings; the AI's replies in the conversation are labelled *X*. If omitted, the replies are labelled "AI".
 - **Mixed conversations.** If one conversation genuinely involved more than one AI, name them all, e.g. `"Claude + ChatGPT"`.
-- **Human-written.** For things people wrote themselves (mostly [script entries](#script-entries)), send `"Human-written"`. It's shown as "Written by a person", and search can filter on it.
+- **Human-written.** For things people wrote themselves (mostly [script](#script-entries) and [article](#article-entries) entries), send `"Human-written"`. It's shown as "Written by a person", and search can filter on it.
 - Contributors can change it later in the site's editor.
 
 ---
@@ -629,6 +655,7 @@ Sizes are measured in **bytes of UTF-8** where a limit protects storage, and in 
 | Request body | 3,000,000 | bytes (the raw JSON as sent) | `413`, `"code": "too_large"` |
 | Combined message content | 2,000,000 | bytes (all `messages[].content` added up) | `422` |
 | `script.code` | 1,000,000 | bytes | `422` |
+| `article` | 1,000,000 | bytes | `422` |
 | `summary` | 60,000 | bytes | `422` |
 | `title` | 200 | characters | `422` |
 | `ai_used` | 60 | characters | `422` |

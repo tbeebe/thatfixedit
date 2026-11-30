@@ -86,10 +86,14 @@ function ft_all_terms_query(string $q): string
  * Returns [rows, total, totalMatchingAllWords]. Results containing every search word come first,
  * then the rest by relevance (title matches weighted x3).
  */
+/** Kinds of entry: an AI conversation, a script with a description, or an article. */
+const FIX_KINDS = ['chat', 'script', 'article'];
+
 /** Search filters (?show=): extra condition on fixes f. Fixed strings only, never user input. */
 const SEARCH_FILTERS = [
     'chats'   => ['AI conversations', "f.kind = 'chat'"],
     'scripts' => ['Scripts', "f.kind = 'script'"],
+    'articles' => ['Articles', "f.kind = 'article'"],
     'human'   => ['Human-written', "f.ai_used = 'Human-written'"],
 ];
 
@@ -197,7 +201,7 @@ function parse_tags(string $raw): array
 
 /**
  * Create or update a fix. $data: title, summary, tags (raw string), status, ai_used, messages [[role, content], ...],
- * kind ('chat' | 'script'), and for scripts: script ['code', 'lang', 'name']. Optional source_ref + source_hash
+ * kind ('chat' | 'script' | 'article'), for scripts: script ['code', 'lang', 'name'], for articles: article (Markdown). Optional source_ref + source_hash
  * (importers: the file's id and the sha1 of the file as imported; site edits never change them).
  * Returns the fix id.
  */
@@ -206,23 +210,24 @@ function save_fix(?int $id, int $userId, array $data): int
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        $isScript = ($data['kind'] ?? 'chat') === 'script';
-        $script = $isScript ? $data['script'] : ['code' => null, 'lang' => null, 'name' => null];
-        $bodyText = implode("\n\n", array_filter([$script['code'], ...array_column($data['messages'], 'content')], fn($t) => $t !== null && $t !== ''));
+        $kind = in_array($data['kind'] ?? 'chat', FIX_KINDS, true) ? $data['kind'] : 'chat';
+        $script = $kind === 'script' ? $data['script'] : ['code' => null, 'lang' => null, 'name' => null];
+        $article = $kind === 'article' ? (string)$data['article'] : null;
+        $bodyText = implode("\n\n", array_filter([$script['code'], $article, ...array_column($data['messages'], 'content')], fn($t) => $t !== null && $t !== ''));
         $slug = slugify($data['title']);
         $publish = $data['status'] === 'published';
-        $cols = [$slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $isScript ? 'script' : 'chat',
-            $script['lang'], $script['name'], $script['code'], $bodyText, $data['status']];
+        $cols = [$slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $kind,
+            $script['lang'], $script['name'], $script['code'], $article, $bodyText, $data['status']];
 
         if ($id === null) {
             $st = $pdo->prepare('INSERT INTO fixes (slug, title, summary, ai_used,  kind, script_lang, script_name, script_code,
-                body_text, status, user_id, source_ref, source_hash, published_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
+                article_body, body_text, status, user_id, source_ref, source_hash, published_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
             $st->execute([...$cols, $userId, $data['source_ref'] ?? null, $data['source_hash'] ?? null]);
             $id = (int)$pdo->lastInsertId();
         } else {
             $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, ai_used = ?, kind = ?, script_lang = ?, script_name = ?,
-                script_code = ?, body_text = ?, status = ?,
+                script_code = ?, article_body = ?, body_text = ?, status = ?,
                 published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?');
             $st->execute([...$cols, $id]);
             $pdo->prepare('DELETE FROM messages WHERE fix_id = ?')->execute([$id]);

@@ -8,7 +8,7 @@
     <p class="fix-item-summary"><?= e(truncate(plain_text($f['summary']), 220)) ?></p>
     <p class="meta">
       <?php foreach ($f['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
-      <?php if (($f['kind'] ?? 'chat') === 'script'): ?><span class="badge badge-script">Script<?= !empty($f['script_lang']) ? ' · ' . e($f['script_lang']) : '' ?></span><?php endif; ?>
+      <?php if (($f['kind'] ?? 'chat') === 'script'): ?><span class="badge badge-script">Script<?= !empty($f['script_lang']) ? ' · ' . e($f['script_lang']) : '' ?></span><?php elseif (($f['kind'] ?? 'chat') === 'article'): ?><span class="badge badge-article">Article</span><?php endif; ?>
       <?php if (!empty($f['ai_used'])): ?><span class="ai-used<?= is_human_written($f['ai_used']) ? ' human' : '' ?>"><?= e($f['ai_used']) ?></span><?php endif; ?>
       <span><?= e(fmt_date($f['published_at'] ?? $f['updated_at'])) ?></span>
     </p>

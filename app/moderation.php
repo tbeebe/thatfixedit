@@ -218,6 +218,9 @@ function mod_scan_fix(array $data): array
     if (($data['kind'] ?? 'chat') === 'script') {
         $fields['Script'] = $data['script']['code'] ?? '';
     }
+    if (($data['kind'] ?? 'chat') === 'article') {
+        $fields['Article'] = $data['article'] ?? '';
+    }
     foreach (array_values($data['messages'] ?? []) as $i => $m) {
         $fields['Message ' . ($i + 1) . ($m['role'] === 'assistant' ? ' (AI reply)' : ' (your message)')] = $m['content'];
     }

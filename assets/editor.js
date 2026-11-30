@@ -55,7 +55,7 @@
   window.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
 })();
 
-// Conversation vs. script: show the fields and labels that apply
+// Conversation / script / article: show the fields and labels that apply (data-kind="chat script" = either)
 (function () {
   'use strict';
   var radios = document.querySelectorAll('input[name="kind"]');
@@ -63,7 +63,7 @@
   function sync() {
     var kind = document.querySelector('input[name="kind"]:checked').value;
     Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (el) {
-      el.hidden = el.getAttribute('data-kind') !== kind;
+      el.hidden = el.getAttribute('data-kind').split(' ').indexOf(kind) < 0;
     });
     document.dispatchEvent(new Event('tfi:kind'));
   }

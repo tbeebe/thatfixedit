@@ -218,9 +218,14 @@ function api_fix_fields(array $in, array $base): array
         $data['ai_used'] = normalize_ai_used(is_scalar($in['ai_used']) ? (string)$in['ai_used'] : null);
     }
     if (array_key_exists('kind', $in)) {
-        $data['kind'] = $in['kind'] === 'script' ? 'script' : 'chat';
+        $data['kind'] = in_array($in['kind'], FIX_KINDS, true) ? $in['kind'] : 'chat';
     } elseif (is_array($in['script'] ?? null)) {
         $data['kind'] = 'script'; // sending a script implies a script entry
+    } elseif (is_string($in['article'] ?? null)) {
+        $data['kind'] = 'article'; // and an article, an article entry
+    }
+    if (array_key_exists('article', $in)) {
+        $data['article'] = trim(str_replace("\r\n", "\n", is_scalar($in['article']) ? (string)$in['article'] : ''));
     }
     if (is_array($in['script'] ?? null)) {
         $old = $base['script'] ?? ['code' => '', 'lang' => '', 'name' => ''];
@@ -245,7 +250,8 @@ function api_fix_version(array $fix, ?array $form = null): string
     $tags = array_keys(parse_tags($form['tags']));
     sort($tags);
     return substr(sha1(json_encode([$form['title'], $form['summary'], $tags, $form['ai_used'], $form['kind'],
-        $form['kind'] === 'script' ? $form['script'] : null, $form['messages'], $fix['status'], $fix['moderation']])), 0, 16);
+        $form['kind'] === 'script' ? $form['script'] : null, $form['messages'], $fix['status'], $fix['moderation'],
+        ...($form['kind'] === 'article' ? [$form['article']] : [])])), 0, 16);
 }
 
 /** The API's view of a fix. $full adds the content (summary, messages, script) and its version. */
@@ -272,6 +278,7 @@ function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = nul
         $out['script'] = $fix['kind'] === 'script'
             ? ['code' => (string)$fix['script_code'], 'filename' => (string)$fix['script_name'], 'language' => (string)$fix['script_lang']]
             : null;
+        $out['article'] = $fix['kind'] === 'article' ? (string)$fix['article_body'] : null;
         $out['messages'] = array_map(fn($m) => ['role' => $m['role'], 'content' => $m['content']], $messages ?? fix_messages((int)$fix['id']));
     }
     return $out;
@@ -348,13 +355,13 @@ function api_idempotency_begin(array $u): void
 
 /* ---------- reading your fixes ---------- */
 
-/** GET /api/fixes[?status=draft|published][&kind=chat|script][&limit=50][&offset=0]: your own fixes, newest first. */
+/** GET /api/fixes[?status=draft|published][&kind=chat|script|article][&limit=50][&offset=0]: your own fixes, newest first. */
 function api_list_fixes(): never
 {
     $u = api_user();
     $where = ['f.user_id = ?'];
     $params = [(int)$u['id']];
-    foreach (['status' => ['draft', 'published'], 'kind' => ['chat', 'script']] as $k => $allowed) {
+    foreach (['status' => ['draft', 'published'], 'kind' => FIX_KINDS] as $k => $allowed) {
         if (isset($_GET[$k]) && $_GET[$k] !== '') {
             if (!in_array($_GET[$k], $allowed, true)) {
                 api_error(422, "\"$k\" must be \"" . implode('" or "', $allowed) . '".');
@@ -448,7 +455,8 @@ function api_update_fix(string $id): never
     $same = fn(array $a, array $b) => $a['title'] === $b['title'] && $a['summary'] === $b['summary']
         && $tagSet($a['tags']) === $tagSet($b['tags']) && $a['ai_used'] === $b['ai_used']
         && $a['kind'] === $b['kind'] && $a['messages'] == $b['messages']
-        && ($a['kind'] !== 'script' || $a['script'] == $b['script']);
+        && ($a['kind'] !== 'script' || $a['script'] == $b['script'])
+        && ($a['kind'] !== 'article' || $a['article'] === $b['article']);
     $contentSame = $same($data, clean_fix_data($before));
     if ($contentSame && ($requested === null || $requested === $fix['status'])) {
         json_out(['action' => 'unchanged', 'message' => 'Nothing to change.', 'draft_reason' => null, 'warnings' => [],

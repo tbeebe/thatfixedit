@@ -216,7 +216,7 @@ function fix_script_block_no(array $fix): int
 
 /**
  * Renders the fix's summary and messages through md() exactly as the page does, and
- * returns every code block in order (summary, script, messages):
+ * returns every code block in order (summary, script or article, messages):
  * [['lang' => 'bash', 'code' => '…', 'name' => 'setup.sh' or '' (from ```bash setup.sh)], …] (1-based keys).
  */
 function fix_code_blocks(array $fix, array $messages): array
@@ -230,6 +230,9 @@ function fix_code_blocks(array $fix, array $messages): array
         md($fix['summary']);
         if (($fix['kind'] ?? 'chat') === 'script') {
             md(script_markdown((string)$fix['script_lang'], (string)$fix['script_code']));
+        }
+        if (($fix['kind'] ?? 'chat') === 'article') {
+            md((string)$fix['article_body']);
         }
         foreach ($messages as $m) {
             md($m['content']);

@@ -1,5 +1,6 @@
 <?php /** @var array $fix @var array $messages @var ?array $modFlag */
 $isScript = $fix['kind'] === 'script';
+$isArticle = $fix['kind'] === 'article';
 $human = is_human_written($fix['ai_used']); ?>
 <article class="fix">
   <header class="fix-header">
@@ -33,9 +34,9 @@ $human = is_human_written($fix['ai_used']); ?>
     <h1><?= e($fix['title']) ?></h1>
     <p class="meta">
       <?php foreach ($fix['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
-      <?php if ($isScript): ?><span class="badge badge-script">Script</span><?php endif; ?>
+      <?php if ($isScript): ?><span class="badge badge-script">Script</span><?php elseif ($isArticle): ?><span class="badge badge-article">Article</span><?php endif; ?>
       <?php if ($human): ?><span class="ai-used human">Written by a person</span>
-      <?php elseif (!empty($fix['ai_used'])): ?><span class="ai-used"><?= $isScript ? 'Written with' : 'Solved with' ?> <?= e($fix['ai_used']) ?></span><?php endif; ?>
+      <?php elseif (!empty($fix['ai_used'])): ?><span class="ai-used"><?= $isScript || $isArticle ? 'Written with' : 'Solved with' ?> <?= e($fix['ai_used']) ?></span><?php endif; ?>
       <span>Shared by <?= e($fix['author'] ?? 'Former contributor') ?></span>
       <?php if ($fix['published_at']): ?><span><time datetime="<?= e(iso_date($fix['published_at'])) ?>"><?= e(fmt_date($fix['published_at'])) ?></time></span><?php endif; ?>
       <?php if ($fix['published_at'] && strtotime($fix['updated_at']) - strtotime($fix['published_at']) > 86400): ?>
@@ -54,7 +55,7 @@ $human = is_human_written($fix['ai_used']); ?>
   </header>
 
   <section class="the-fix" aria-labelledby="the-fix-h">
-    <h2 id="the-fix-h"><span aria-hidden="true">✓</span> <?= $isScript ? 'What it does' : 'The fix' ?></h2>
+    <h2 id="the-fix-h"><span aria-hidden="true">✓</span> <?= $isScript ? 'What it does' : ($isArticle ? 'In short' : 'The fix') ?></h2>
     <?php code_tools_begin($fix); ?>
     <div class="prose"><?= md($fix['summary']) ?></div>
   </section>
@@ -66,13 +67,19 @@ $human = is_human_written($fix['ai_used']); ?>
   </section>
   <?php endif; ?>
 
-  <?php if ($messages || !$isScript): ?>
+  <?php if ($isArticle): ?>
+  <section class="article-body" aria-label="Article">
+    <div class="prose"><?= md((string)$fix['article_body']) ?></div>
+  </section>
+  <?php endif; ?>
+
+  <?php if ($messages || (!$isScript && !$isArticle)): ?>
   <section class="conversation" aria-labelledby="conv-h">
     <h2 id="conv-h">The full conversation</h2>
-    <p class="conv-note">The original back-and-forth with <?= e(empty($fix['ai_used']) || $human ? 'an AI assistant' : $fix['ai_used']) ?> that led to <?= $isScript ? 'the script' : 'the fix' ?> above.</p>
+    <p class="conv-note">The original back-and-forth<?= $human ? '' : ' with ' . e(empty($fix['ai_used']) ? 'an AI assistant' : $fix['ai_used']) ?> that led to <?= $isScript ? 'the script' : 'the fix' ?> above.</p>
     <?php foreach ($messages as $i => $m): ?>
       <div class="turn turn-<?= $m['role'] === 'assistant' ? 'claude' : 'user' ?>" id="turn-<?= $i + 1 ?>">
-        <div class="turn-who"><?= $m['role'] === 'assistant' ? e(ai_label($fix['ai_used'])) : 'Question' ?></div>
+        <div class="turn-who"><?= $m['role'] === 'assistant' ? ($human ? 'Answer' : e(ai_label($fix['ai_used']))) : 'Question' ?></div>
         <div class="turn-body prose"><?= md($m['content']) ?></div>
       </div>
     <?php endforeach; ?>
