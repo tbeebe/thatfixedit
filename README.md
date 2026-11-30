@@ -81,6 +81,8 @@ curl -X POST https://thatfixedit.info/api/fixes \
 
 The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page). Contributors can also list (`GET /api/fixes`), read (`GET /api/fixes/{id}`), update (`PATCH`) and delete (`DELETE`) their own fixes. `ai_used` is set **per fix**, so one contributor can feed the site from several AI tools.
 
+Anyone can read published fixes as JSON without a key: `GET /api/public/fixes` (search, tag and type filters, `updated_since` for syncing), `GET /api/public/fixes/{id}` and `GET /api/public/tags`, rate-limited to 60 requests per minute per IP (`public_api_per_minute`).
+
 ### Importing a folder of scripts
 
 Existing scripts (written by people, or by AI) can be imported one entry per script with `bin/import-scripts.php`. It's a single
@@ -106,6 +108,7 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `index.php` | Front controller and route table |
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
+| `app/public_api.php` | Public read API (no key, rate-limited) |
 | `bin/import-scripts.php` | Imports a folder of scripts, one entry each, through the API (standalone; runs anywhere) |
 | `app/models.php` | Database queries (fixes, tags, search) |
 | `app/markdown.php` | Safe Markdown renderer (no raw HTML) |

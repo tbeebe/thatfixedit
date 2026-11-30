@@ -2,6 +2,8 @@
 
 This API lets tools submit troubleshooting conversations to [thatfixedit.info](https://thatfixedit.info) on behalf of a contributor. Examples of such tools: Claude skills, ChatGPT actions, scripts, browser extensions, chat exporters. The conversation can come from **any AI assistant**; each submission says which one (see [`ai_used`](#ai-used)).
 
+Anyone can also **read** the published fixes as JSON, without a key, through the [public read API](#public-read-api): browse, search, filter by tag or type, and sync changes.
+
 Each submission becomes a public page with a short **"The fix"** summary at the top and the full conversation underneath. Search engines can find the page.
 
 - **Base URL:** `https://thatfixedit.info`
@@ -34,6 +36,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [GET /api/fixes/{id}](#get-apifixesid)
    - [PATCH /api/fixes/{id}](#patch-apifixesid)
    - [DELETE /api/fixes/{id}](#delete-apifixesid)
+   - [Public read API (no key)](#public-read-api)
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
@@ -107,6 +110,9 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | `GET` | `/api/fixes/{id}` | Read one of your fixes in full |
 | `PATCH` | `/api/fixes/{id}` | Change some fields of one of your fixes |
 | `DELETE` | `/api/fixes/{id}` | Delete one of your fixes |
+| `GET` | `/api/public/fixes` | **No key.** Browse or search published fixes ([public read API](#public-read-api)) |
+| `GET` | `/api/public/fixes/{id}` | **No key.** One published fix in full |
+| `GET` | `/api/public/tags` | **No key.** Tags with their number of published fixes |
 
 The `/api/fixes/{id}` endpoints work only on **your own** fixes, even with an admin's key (admins act on other people's fixes on the site, which notifies the author). Anyone else's fix, or an ID that doesn't exist, returns `404`.
 
@@ -115,7 +121,7 @@ Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both
 <a id="reading-public-fixes"></a>
 **What the API doesn't do:**
 
-- **Read other people's fixes.** The API covers your own account only. Published fixes are public web pages: `/sitemap.xml` lists every one with its last-modified date, and each fix page carries schema.org `TechArticle` JSON-LD (title, summary, author, dates, tags). There's no JSON search or browse endpoint. If you fetch pages, keep it slow, send a descriptive `User-Agent`, and honour `robots.txt`.
+- **Read other people's drafts.** The keyed endpoints cover your own account; the [public read API](#public-read-api) returns published fixes only. (For crawlers, `/sitemap.xml` lists every published fix with its last-modified date, and each fix page carries schema.org `TechArticle` JSON-LD, but the public API is the easier route.)
 - **Push notifications.** There are no webhooks. Poll [`GET /api/messages`](#get-apimessages) with `since_id` to hear about reviews and status changes.
 - **A machine-readable spec.** There's no OpenAPI file or SDK yet; this document is the reference.
 
@@ -517,6 +523,79 @@ Permanently deletes one of your fixes. It can't be undone. Ask the user to confi
 
 ---
 
+<a id="public-read-api"></a>
+### Public read API (no key)
+
+Published fixes can be read as JSON by anyone: no account, no key. Use it for search tools, aggregators, browser extensions, bots that answer questions, or a local copy. It returns exactly what the site shows the public: **published fixes only**, never drafts or fixes held for review, and no test data.
+
+- **No authentication.** Don't send your API key to these endpoints; it isn't needed and isn't checked.
+- **Rate limit:** 60 requests per minute per IP address. Every response has `X-RateLimit-Limit` and `X-RateLimit-Remaining`; over the limit you get `429` with `"code": "rate_limited"` and a `Retry-After` header (seconds).
+- **CORS is open** (`Access-Control-Allow-Origin: *`), so JavaScript on any website can call it.
+- **Caching:** responses may be cached for a minute (lists) or five minutes (single fixes and tags).
+- **Credit the author.** Each fix was written and shared by the person in `author`. If you show or republish one, link to its `url` and name the author. The MIT licence covers the site's code, not this content.
+
+#### GET /api/public/fixes
+
+Newest first by default, or ranked by relevance when you search.
+
+| Query parameter | Description |
+|---|---|
+| `q` | Search words, as in the site's search box (max 200 characters). Fixes containing every word come first. |
+| `tag` | A tag's slug, e.g. `aix-7-2` (from `GET /api/public/tags` or a fix's `tags`) |
+| `kind` | `chat`, `script` or `article` |
+| `human` | `true`: only human-written entries; `false`: only AI-assisted ones |
+| `updated_since` | Only fixes changed after this time, e.g. `2026-11-30T12:00:00Z`. For syncing: remember the newest `updated_at` you've seen and pass it next time, with `sort=updated`. |
+| `sort` | `relevance` (default when searching), `published` (newest first, the default otherwise) or `updated` (most recently changed first) |
+| `limit` | 1–50, default 20 |
+| `offset` | Skip this many, default 0. Use `next_offset` from the previous page. |
+
+```bash
+curl "https://thatfixedit.info/api/public/fixes?q=print+queue+stuck&limit=5"
+```
+
+```json
+{
+  "total": 3,
+  "offset": 0,
+  "limit": 5,
+  "next_offset": null,
+  "fixes": [
+    {
+      "id": 15,
+      "title": "How do I clear all jobs from a print queue on AIX 7.2?",
+      "url": "https://thatfixedit.info/fix/15-how-do-i-clear-all-jobs-from-a-print-queue-on-aix-7-2",
+      "kind": "chat",
+      "ai_used": "Claude",
+      "tags": [{ "name": "aix", "slug": "aix" }, { "name": "printing", "slug": "printing" }],
+      "author": "Tom",
+      "published_at": "2026-11-27T19:09:19+00:00",
+      "updated_at": "2026-11-27T19:11:16+00:00",
+      "summary": "**Problem:** A print queue on AIX 7.2 ..."
+    }
+  ]
+}
+```
+
+`summary` is Markdown. `next_offset` is `null` on the last page. Invalid parameters get `422` with an `error` saying which one.
+
+#### GET /api/public/fixes/{id}
+
+One published fix in full: everything in a list item, plus the content.
+
+| Field | Description |
+|---|---|
+| `script` | For script entries: `{"code", "filename", "language"}`; otherwise `null` |
+| `article` | For article entries: the article as Markdown; otherwise `null` |
+| `messages` | The conversation, `[{"role": "user" \| "assistant", "content": "..."}]` in order (Markdown); empty for articles |
+
+Drafts, fixes held for review, and IDs that don't exist all return `404`.
+
+#### GET /api/public/tags
+
+Every tag used by a published fix, most used first: `{"tags": [{"name": "aix", "slug": "aix", "fixes": 12}, ...]}` (up to 1,000).
+
+---
+
 ## 4. Draft vs. published
 
 Each user chooses, on their Account page, what happens to fixes submitted through the API:
@@ -665,10 +744,11 @@ Sizes are measured in **bytes of UTF-8** where a limit protects storage, and in 
 | `tags` | 10 per fix, 50 each | characters | No error: longer tags are cut, extra tags dropped |
 | Code block downloads | 100,000 per block | bytes | No Download button (still shown and copyable) |
 | Failed key attempts | 24 per IP per 15 minutes | attempts | `429` until the window passes |
+| [Public read API](#public-read-api) | 60 per IP per minute | requests | `429`, `"code": "rate_limited"`, with `Retry-After` |
 
-There is currently no rate limit on successful requests, but please be reasonable: this is a small community site.
+There is currently no rate limit on successful keyed requests, but please be reasonable: this is a small community site.
 
-**CORS:** the API doesn't send CORS headers, so it can't be called directly from JavaScript running on other websites. Call it from a server, CLI, desktop app, browser extension background script, or an AI agent's tool/skill environment.
+**CORS:** the keyed endpoints don't send CORS headers, so they can't be called directly from JavaScript running on other websites (that would expose the key). Call them from a server, CLI, desktop app, browser extension background script, or an AI agent's tool/skill environment. The [public read API](#public-read-api) has open CORS.
 
 ---
 
