@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
 require APP_DIR . '/controllers.php';
 require APP_DIR . '/api.php';
+require APP_DIR . '/public_api.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -50,6 +51,10 @@ $routes = [
     ['POST', '#^/admin/review$#',             'do_admin_review'],
     ['GET',  '#^/admin/users$#',              'page_admin_users'],
     ['POST', '#^/admin/users$#',              'do_admin_users'],
+
+    ['GET',  '#^/api/public/fixes$#',         'public_list_fixes'],
+    ['GET',  '#^/api/public/fixes/(\d+)$#',   'public_get_fix'],
+    ['GET',  '#^/api/public/tags$#',          'public_tags'],
 
     ['GET',  '#^/api/me$#',                   'api_me'],
     ['GET',  '#^/api/fixes$#',                'api_list_fixes'],

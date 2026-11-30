@@ -190,3 +190,12 @@ CREATE TABLE IF NOT EXISTS ai_imports (
     KEY idx_user_created (user_id, created_at),
     CONSTRAINT fk_aiimp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Public read API rate limit: requests per IP per minute.
+CREATE TABLE IF NOT EXISTS public_api_hits (
+    ip      VARCHAR(45) NOT NULL,
+    minute  DATETIME    NOT NULL,
+    hits    INT UNSIGNED NOT NULL DEFAULT 1,
+    PRIMARY KEY (ip, minute),
+    KEY idx_minute (minute)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
