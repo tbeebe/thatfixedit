@@ -24,4 +24,11 @@ return [
     'per_page'           => 20,
     'login_max_attempts' => 8,     // failures per IP or username...
     'login_window_min'   => 15,    // ...within this many minutes
+
+    // Optional: document import. With an Anthropic API key (https://console.anthropic.com), accounts an
+    // admin allows on /admin/users ("Allow AI scanned uploads") can upload an email thread or document
+    // and have Claude turn it into a draft. Leave empty to turn the feature off. The site owner pays for use.
+    'anthropic_api_key'     => '',
+    'ai_import_daily_limit' => 50,                 // conversions per user per 24 hours
+    // 'ai_import_model'    => 'claude-opus-5-5',  // Claude model used for conversions
 ];

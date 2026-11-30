@@ -27,6 +27,10 @@ $routes = [
 
     ['GET',  '#^/submit$#',                   'page_submit'],
     ['POST', '#^/submit$#',                   'do_submit'],
+    ['POST', '#^/submit/import$#',            'do_ai_import'],
+    ['GET',  '#^/submit/import/(\d+)$#',      'page_ai_import'],
+    ['GET',  '#^/submit/import/(\d+)/status$#', 'ai_import_status'],
+    ['POST', '#^/submit/import/(\d+)/run$#',  'do_ai_import_run'],
     ['GET',  '#^/fix/(\d+)/edit$#',           'page_edit'],
     ['POST', '#^/fix/(\d+)/edit$#',           'do_edit'],
     ['POST', '#^/fix/(\d+)/delete$#',         'do_delete'],

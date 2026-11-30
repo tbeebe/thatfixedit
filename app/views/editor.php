@@ -1,4 +1,4 @@
-<?php /** @var array $form @var array $errors @var array $warnings @var ?array $fix */
+<?php /** @var array $form @var array $errors @var array $warnings @var ?array $fix @var ?array $aiPanel @var array $import */
 $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 ?>
 <div class="page-head">
@@ -8,6 +8,38 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 
 <?php if ($errors): ?>
   <div class="alert"><strong>Please fix the following:</strong><ul><?php foreach ($errors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div>
+<?php endif; ?>
+
+<?php if (!empty($import['import_done'])): $done = $import['import_done']; ?>
+  <div class="alert alert-info">
+    <strong>Converted<?= $done['source'] !== '' ? ' from ' . e($done['source']) : '' ?> by Claude.</strong>
+    Check everything before saving, especially that names, addresses and other private details were removed. It's set to save as a draft.
+    <?php if (!$done['resolved']): ?><br><strong>The document doesn't show a confirmed fix.</strong> Only share it if you know what solved it.<?php endif; ?>
+    <?php if ($done['note'] !== ''): ?><br>Claude's note: <?= e($done['note']) ?><?php endif; ?>
+  </div>
+<?php endif; ?>
+
+<?php if ($aiPanel): ?>
+<details class="card ai-import"<?= !empty($import['import_error']) ? ' open' : '' ?>>
+  <summary>Import from an email or document <small class="muted">(converted by Claude)</small></summary>
+  <?php if (!empty($import['import_error'])): ?><div class="alert"><?= e($import['import_error']) ?></div><?php endif; ?>
+  <p class="muted">Upload an email thread, support ticket, chat transcript or notes, and Claude will turn it into a draft below:
+    title, fix, tags and the conversation, with names, addresses and other personal details replaced. Nothing is saved until you
+    review it and click Save. The document is sent to Anthropic to be converted.</p>
+  <form method="post" action="/submit/import" enctype="multipart/form-data" class="form">
+    <?= csrf_field() ?>
+    <label>File <small>— .eml, .pdf, .docx, .txt, .md or .html, up to <?= e($aiPanel['max_mb']) ?> MB. Outlook: save the email as .eml or print it to PDF.</small>
+      <input type="file" name="doc" accept=".eml,.pdf,.docx,.txt,.text,.md,.log,.html,.htm">
+    </label>
+    <label>…or paste the text
+      <textarea name="pasted" rows="5" placeholder="Paste an email thread or chat here"></textarea>
+    </label>
+    <div class="ai-import-go">
+      <button class="btn"<?= $aiPanel['left'] > 0 ? '' : ' disabled' ?>>Convert with Claude</button>
+      <span class="muted"><?= (int)$aiPanel['left'] ?> of <?= (int)$aiPanel['limit'] ?> conversions left in the last 24 hours</span>
+    </div>
+  </form>
+</details>
 <?php endif; ?>
 
 <?php $isScript = $form['kind'] === 'script'; ?>

@@ -1,6 +1,7 @@
 <?php /** @var array $users @var ?string $error */ $me = current_user(); ?>
 <h1>Manage users</h1>
 <p class="muted">Only these accounts can post. Anyone can read.</p>
+<?php if (!ai_import_enabled()): ?><p class="muted">Document import (Claude) is off for the whole site: there's no <code>anthropic_api_key</code> in <code>app/config.php</code>. Accounts allowed to use it get it once a key is added.</p><?php endif; ?>
 <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
 
 <div class="table-wrap">
@@ -11,7 +12,7 @@
     <tr>
       <td><?= e($u['username']) ?></td>
       <td><?= e($u['display_name']) ?></td>
-      <td><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?><?= $u['is_test_account'] ? ' <span class="badge badge-test">Test account</span>' : '' ?></td>
+      <td><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?><?= $u['is_test_account'] ? ' <span class="badge badge-test">Test account</span>' : '' ?><?= $u['allow_ai_import'] ? ' <span class="badge">AI import</span>' : '' ?></td>
       <td><?= (int)$u['fix_count'] ?></td>
       <td><?= e($u['last_login_at'] ? fmt_date($u['last_login_at']) : 'never') ?></td>
       <td>
@@ -41,6 +42,10 @@
             <button class="btn btn-small">Send</button>
           </form>
         </details>
+        <form method="post" action="/admin/users" class="inline">
+          <?= csrf_field() ?><input type="hidden" name="action" value="toggle_ai_import"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+          <button class="linklike" title="Lets this account upload emails and documents for Claude to turn into a draft (uses the site's Anthropic API key)"><?= $u['allow_ai_import'] ? 'Disallow AI import' : 'Allow AI scanned uploads' ?></button>
+        </form>
         <?php if ((int)$u['id'] !== (int)$me['id']): ?>
           <form method="post" action="/admin/users" class="inline">
             <?= csrf_field() ?><input type="hidden" name="action" value="toggle_admin"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">

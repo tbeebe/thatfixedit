@@ -12,7 +12,7 @@ declare(strict_types=1);
  *
  * Interactive by default. Every answer can also be given as an option for scripted installs;
  * passwords come from environment variables so they don't end up in shell history:
- *   TFI_DB_PASS, TFI_ADMIN_PASS, TFI_DB_ADMIN_PASS
+ *   TFI_DB_PASS, TFI_ADMIN_PASS, TFI_DB_ADMIN_PASS, TFI_ANTHROPIC_KEY (optional: turns on document import)
  *
  * It refuses to touch an existing install (app/config.php present, or a database that
  * already has tables). For updates use: php bin/migrate.php
@@ -106,11 +106,11 @@ if (PHP_VERSION_ID < 80100) {
 } else {
     ok('PHP ' . PHP_VERSION);
 }
-foreach (['pdo_mysql' => 'database access', 'iconv' => 'text normalization', 'json' => 'API', 'session' => 'logins', 'hash' => 'API keys'] as $ext => $why) {
+foreach (['pdo_mysql' => 'database access', 'iconv' => 'text normalization', 'json' => 'API', 'session' => 'logins', 'hash' => 'API keys', 'zip' => 'Word (.docx) uploads', 'openssl' => 'HTTPS calls to the Claude API'] as $ext => $why) {
     if (extension_loaded($ext)) {
         ok("$ext extension");
     } else {
-        $problems[] = "PHP extension '$ext' is missing (needed for $why). On Debian/Ubuntu: apt install php-" . ($ext === 'pdo_mysql' ? 'mysql' : $ext);
+        $problems[] = "PHP extension '$ext' is missing (needed for $why). On Debian/Ubuntu: apt install php-" . match ($ext) { 'pdo_mysql' => 'mysql', 'openssl', 'hash', 'json' => 'common', default => $ext };
     }
 }
 foreach (['.htaccess', 'index.php', 'sql/schema.sql', 'app/bootstrap.php'] as $f) {
@@ -270,7 +270,11 @@ $config = "<?php\n"
     . "    'trusted_proxies' => " . ($proxies ? '[' . implode(', ', array_map($x, $proxies)) . ']' : '[]') . ",\n\n"
     . "    'per_page'           => 20,\n"
     . "    'login_max_attempts' => 8,     // failures per IP or username...\n"
-    . "    'login_window_min'   => 15,    // ...within this many minutes\n"
+    . "    'login_window_min'   => 15,    // ...within this many minutes\n\n"
+    . "    // Optional: an Anthropic API key turns on document import (Claude converts an uploaded email\n"
+    . "    // or document into a draft) for the accounts an admin allows on /admin/users.\n"
+    . "    'anthropic_api_key'     => {$x((string)getenv('TFI_ANTHROPIC_KEY'))},\n"
+    . "    'ai_import_daily_limit' => 50,   // conversions per user per 24 hours\n"
     . "];\n";
 $target = TFI_ROOT . '/app/config.php';
 $tmp = $target . '.tmp' . getmypid();

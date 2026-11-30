@@ -6,7 +6,7 @@ Plain PHP 8 + MariaDB + Apache. No framework, no build step.
 
 ## Setup
 
-Needs PHP 8.1+ (with `pdo_mysql` and `iconv`), MariaDB 10.6+ and Apache with `mod_rewrite`.
+Needs PHP 8.1+ (with `pdo_mysql`, `iconv`, `zip` and `openssl`), MariaDB 10.6+ and Apache with `mod_rewrite`.
 
 ```sh
 git clone git@github.com:tbeebe/thatfixedit.git /var/www/example.org
@@ -39,6 +39,20 @@ Set `'environment' => 'test'` in that install's `app/config.php` (with its own d
 ## Test data
 
 Mark an account as a test account on `/admin/users` and its fixes are labelled "Test data", marked noindex and left out of the sitemap. Load test content into such an account through the API, and clean up by deleting that account's fixes. Data-import tools are deliberately kept out of this repo.
+
+## Document import with Claude (optional)
+
+Contributors can upload an email thread, support ticket, chat transcript or notes and have Claude turn it into a draft:
+title, fix, tags and the conversation as turns, with names, email addresses, IPs, hostnames, phone numbers and similar
+details replaced by placeholders. The editor opens pre-filled and nothing is saved until the contributor saves it, so the
+private-info scan, hate-speech filter and draft/publish rules all still apply.
+
+- **Turn it on:** put an Anthropic API key in `app/config.php` (`'anthropic_api_key' => 'sk-ant-...'`). With no key, nothing about it appears anywhere.
+- **Choose who can use it:** on `/admin/users`, click **Allow AI scanned uploads** for each account (admins too). Only admins can change this.
+- **Limit:** 50 conversions per user per 24 hours (`ai_import_daily_limit`). The site owner pays for API use; a typical email thread costs a few cents.
+- **Files:** `.eml`, `.pdf`, `.docx`, `.txt`, `.md`, `.html` or pasted text, up to 10 MB or PHP's `upload_max_filesize`, whichever is lower. Outlook `.msg` isn't supported: save as `.eml` or print to PDF.
+- **Privacy:** the document is sent to Anthropic. The upload is deleted once it's converted, and the result after a day. Usage (tokens per conversion) stays in the `ai_imports` table for 90 days.
+- **Model:** `claude-opus-5-5` by default (`ai_import_model`).
 
 ## Upgrading an existing install
 
@@ -98,6 +112,7 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `app/moderation.php` | Hate-speech filter (word lists) and the review list |
 | `app/messages.php` | Messages from admins to users |
 | `app/reports.php` | Reader reports |
+| `app/ai_import.php` | Document import: reads emails/PDF/Word files, converts them with Claude (optional) |
 | `app/codeblocks.php` | Code block downloads (text-only, allowlisted types) and "review before running" notes |
 | `app/views/` | Templates |
 | `assets/` | CSS, JS, favicon |

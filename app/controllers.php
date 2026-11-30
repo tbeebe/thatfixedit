@@ -410,13 +410,15 @@ function fix_sensitive_scan(array $data): array
     return sensitive_scan($data['title'] . "\n" . $data['summary'] . "\n" . $script . implode("\n", array_column($data['messages'], 'content')));
 }
 
-function editor(array $form, array $errors, array $warnings, ?array $fix): never
+/** $import: 'import_error' (message) or 'import_done' (source, resolved, note) for the document-import panel. */
+function editor(array $form, array $errors, array $warnings, ?array $fix, array $import = []): never
 {
     if (count($form['messages']) === 0) {
         $form['messages'] = empty_fix_form()['messages'];
     }
     $form += ['kind' => 'chat', 'script' => empty_fix_form()['script']];
-    render('editor', compact('form', 'errors', 'warnings', 'fix'), [
+    $aiPanel = $fix ? null : ai_import_panel(current_user());
+    render('editor', compact('form', 'errors', 'warnings', 'fix', 'aiPanel', 'import'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
         'scripts' => ['/assets/editor.js?v=2'],
@@ -624,7 +626,7 @@ function page_admin_users(?string $error = null): never
     require_admin();
     csrf_token();
     $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
-        u.api_key_prefix, u.api_key_last_used_at, u.is_test_account,
+        u.api_key_prefix, u.api_key_last_used_at, u.is_test_account, u.allow_ai_import,
         (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
     render('admin_users', ['users' => $users, 'error' => $error], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
@@ -678,6 +680,11 @@ function do_admin_users(): never
         case 'toggle_test':
             $pdo->prepare('UPDATE users SET is_test_account = 1 - is_test_account WHERE id = ?')->execute([$uid]);
             flash('Test-account setting updated.');
+            break;
+
+        case 'toggle_ai_import':
+            $pdo->prepare('UPDATE users SET allow_ai_import = 1 - allow_ai_import WHERE id = ?')->execute([$uid]);
+            flash('Document-import access updated.');
             break;
 
         case 'revoke_key':

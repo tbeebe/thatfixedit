@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     api_default_status   ENUM('draft','published') NOT NULL DEFAULT 'draft',  -- what API submissions become
     is_admin       TINYINT(1)   NOT NULL DEFAULT 0,
     is_test_account TINYINT(1)  NOT NULL DEFAULT 0,   -- fixes are test data: noindex, not in sitemap
+    allow_ai_import TINYINT(1)  NOT NULL DEFAULT 0,   -- admin-granted: may use the Claude document import
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at  DATETIME     NULL,
     UNIQUE KEY uq_api_key_hash (api_key_hash)
@@ -167,4 +168,23 @@ CREATE TABLE IF NOT EXISTS api_idempotency (
     KEY idx_created (created_at),
     CONSTRAINT fk_idem_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT fk_idem_fix FOREIGN KEY (fix_id) REFERENCES fixes(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Document imports converted by Claude (needs 'anthropic_api_key'); used for the daily limit.
+CREATE TABLE IF NOT EXISTS ai_imports (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT UNSIGNED NOT NULL,
+    status        ENUM('queued','running','done','failed') NOT NULL DEFAULT 'queued',
+    source_name   VARCHAR(255) NOT NULL DEFAULT '',
+    input_type    ENUM('text','pdf') NOT NULL DEFAULT 'text',
+    input         LONGBLOB     NULL,                  -- the uploaded document; cleared once converted
+    result        MEDIUMTEXT   NULL,                  -- Claude's JSON; cleared after a day
+    error         VARCHAR(500) NULL,
+    input_tokens  INT UNSIGNED NULL,
+    output_tokens INT UNSIGNED NULL,
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at    DATETIME     NULL,
+    finished_at   DATETIME     NULL,
+    KEY idx_user_created (user_id, created_at),
+    CONSTRAINT fk_aiimp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -102,7 +102,7 @@ function current_user(): ?array
     if ($user === false) {
         $user = null;
         if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['uid'])) {
-            $st = db()->prepare('SELECT id, username, display_name, is_admin FROM users WHERE id = ?');
+            $st = db()->prepare('SELECT id, username, display_name, is_admin, allow_ai_import FROM users WHERE id = ?');
             $st->execute([$_SESSION['uid']]);
             $user = $st->fetch() ?: null;
         }
