@@ -211,3 +211,14 @@ function public_tags(): never
         WHERE ' . implode(' AND ', public_base_conditions()) . ' GROUP BY t.id ORDER BY fixes DESC, t.slug LIMIT 1000')->fetchAll();
     public_json(['tags' => array_map(fn($r) => ['name' => $r['name'], 'slug' => $r['slug'], 'fixes' => (int)$r['fixes']], $rows)], 200, 300);
 }
+
+/** GET /api/openapi.json: the OpenAPI description, with this install's address as the server. */
+function public_openapi(): never
+{
+    $spec = json_decode((string)file_get_contents(dirname(__DIR__) . '/docs/openapi.json'), true);
+    if (!is_array($spec)) {
+        public_error(500, 'The API description is missing.');
+    }
+    $spec['servers'] = [['url' => rtrim(url(''), '/'), 'description' => (string)config('site_name')]];
+    public_json($spec, 200, 3600);
+}

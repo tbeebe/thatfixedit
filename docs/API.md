@@ -17,6 +17,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 > - **Base URL:** use your install's address (its `base_url` setting) wherever this file says `https://thatfixedit.info`.
 > - **Accounts:** there's no sign-up page. An admin creates accounts at `/admin/users` on the site, or on the server with `php bin/create-user.php <username> "Display Name"`. Each user then logs in and generates their own key ([section 1](#1-getting-an-api-key)).
 > - **HTTPS:** if `base_url` starts with `https://`, the API refuses requests over plain HTTP (`403`, `"code": "https_required"`). Serving HTTPS is up to you: a TLS certificate on your web server, or a proxy such as Cloudflare in front of it. If Apache gets plain HTTP from a proxy, list the proxy in `trusted_proxies` so the app can tell the original request was HTTPS.
+> - **Webhooks:** add `bin/deliver-webhooks.php` to cron (every minute) so failed deliveries are retried.
 > - **Cloudflare:** the `User-Agent` block (`error code: 1010`) described below only happens on thatfixedit.info, or on your install if you put it behind Cloudflare too. Send a descriptive `User-Agent` anyway.
 
 ---
@@ -36,7 +37,10 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [GET /api/fixes/{id}](#get-apifixesid)
    - [PATCH /api/fixes/{id}](#patch-apifixesid)
    - [DELETE /api/fixes/{id}](#delete-apifixesid)
+   - [Connecting a tool (no copy and paste)](#connecting-a-tool)
+   - [Webhooks](#webhooks)
    - [Public read API (no key)](#public-read-api)
+   - [OpenAPI description](#openapi)
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
@@ -51,13 +55,17 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 
 ## 1. Getting an API key
 
-Only approved contributors have accounts: there's no sign-up page, and a site admin creates each account. Reading the site needs no account; posting does.
+Only approved contributors have accounts: there's no sign-up page, and a site admin creates each account (on `/admin/users`, or on the server with `php bin/create-user.php`). Reading the site needs no account ([public read API](#public-read-api)); posting does.
 
-Keys are issued only on the site, by the logged-in user. There's no endpoint for creating keys or signing in through the API (no OAuth), so a tool can't get a key by itself: ask the user to generate one and paste it in.
+A user can have several keys, one per tool, each with its own name, so one can be revoked without affecting the others. There are two ways to get one:
+
+**A. The user creates it on the site.**
 
 1. Log in at <https://thatfixedit.info/login>.
-2. Go to **Account** (<https://thatfixedit.info/account>) → **API key** → **Generate API key**.
+2. Go to **Account** (<https://thatfixedit.info/account>) → **API keys**, give the key a name (what it's for) and click **Create API key**.
 3. Copy the key. **It is shown only once.** The site stores only a hash of it.
+
+**B. Your tool asks for one, and the user approves it** (no copy and paste). See [Connecting a tool](#connecting-a-tool). Best for tools other people install.
 
 Keys look like `tfi_` followed by 48 lowercase hex characters (52 characters total):
 
@@ -65,13 +73,13 @@ Keys look like `tfi_` followed by 48 lowercase hex characters (52 characters tot
 tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 ```
 
-From the same page a user can:
+On the Account page a user can also:
 
-- **Reissue** the key. A new key is created and the old one stops working **immediately**.
-- **Revoke** the key. It stops working and no replacement is issued.
+- See each key's name, when it was created and when it was last used.
+- **Revoke** any key. It stops working immediately; the others keep working. (To replace a key, create a new one and revoke the old one.)
 - Choose what happens to API submissions: **Save as a draft** (the default) or **Publish automatically**. See [section 4](#4-draft-vs-published).
 
-Site admins can also revoke any user's key.
+Up to 20 keys per user. Site admins can revoke all of a user's keys.
 
 > **Client developers:** never hard-code or bundle a key. Ask the user for their own key and store it as a secret, for example in an environment variable such as `THATFIXEDIT_API_KEY` or the OS keychain.
 
@@ -91,7 +99,7 @@ This header is also accepted:
 X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 ```
 
-- **HTTPS is required.** Always use an `https://` URL. On thatfixedit.info, Cloudflare answers plain HTTP with a `301` redirect to HTTPS, but by then the key has already crossed the network unencrypted (and many clients turn a redirected `POST` into a `GET`). An install without such a proxy refuses API requests over plain HTTP with `403` and `"code": "https_required"`. Either way, if a key was sent over HTTP, reissue it.
+- **HTTPS is required.** Always use an `https://` URL. On thatfixedit.info, Cloudflare answers plain HTTP with a `301` redirect to HTTPS, but by then the key has already crossed the network unencrypted (and many clients turn a redirected `POST` into a `GET`). An install without such a proxy refuses API requests over plain HTTP with `403` and `"code": "https_required"`. Either way, if a key was sent over HTTP, revoke it and create a new one.
 - There are no sessions or cookies. Each request is authenticated independently.
 - **Send a descriptive `User-Agent`** that names your tool, e.g. `User-Agent: my-fix-uploader/1.0`. thatfixedit.info is behind Cloudflare, which rejects some default library user agents before they reach the API. Python's built-in `urllib` (`Python-urllib/3.x`) is the known case. The result is `403` with the plain-text body `error code: 1010`. curl, `requests`, Node `fetch` and Go's `net/http` currently pass, but setting your own `User-Agent` is the safe choice.
 - Requests with a missing, malformed, invalid or revoked key get `401`. Repeated failures from one IP address are temporarily blocked with `429` (see [Limits](#7-limits)).
@@ -110,6 +118,12 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | `GET` | `/api/fixes/{id}` | Read one of your fixes in full |
 | `PATCH` | `/api/fixes/{id}` | Change some fields of one of your fixes |
 | `DELETE` | `/api/fixes/{id}` | Delete one of your fixes |
+| `GET` | `/api/webhook` | Your webhook and its recent deliveries ([webhooks](#webhooks)) |
+| `PUT` | `/api/webhook` | Set or change your webhook URL |
+| `DELETE` | `/api/webhook` | Remove your webhook |
+| `POST` | `/api/webhook/test` | Send a test delivery |
+| `POST` | `/api/connect` | **No key.** Start [connecting a tool](#connecting-a-tool): get a code for the user to approve |
+| `POST` | `/api/connect/token` | **No key.** Poll for the key once the user has approved |
 | `GET` | `/api/public/fixes` | **No key.** Browse or search published fixes ([public read API](#public-read-api)) |
 | `GET` | `/api/public/fixes/{id}` | **No key.** One published fix in full |
 | `GET` | `/api/public/tags` | **No key.** Tags with their number of published fixes |
@@ -122,8 +136,7 @@ Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both
 **What the API doesn't do:**
 
 - **Read other people's drafts.** The keyed endpoints cover your own account; the [public read API](#public-read-api) returns published fixes only. (For crawlers, `/sitemap.xml` lists every published fix with its last-modified date, and each fix page carries schema.org `TechArticle` JSON-LD, but the public API is the easier route.)
-- **Push notifications.** There are no webhooks. Poll [`GET /api/messages`](#get-apimessages) with `since_id` to hear about reviews and status changes.
-- **A machine-readable spec.** There's no OpenAPI file or SDK yet; this document is the reference.
+- **SDKs.** There are no client libraries, but there's an [OpenAPI description](#openapi) you can generate one from.
 
 ---
 
@@ -525,6 +538,128 @@ Permanently deletes one of your fixes. It can't be undone. Ask the user to confi
 
 ---
 
+<a id="connecting-a-tool"></a>
+### Connecting a tool (no copy and paste)
+
+A tool can get its own API key with the user's approval, without anyone copying a key around. It's the "device authorization" pattern (as in OAuth's RFC 8628, simplified) that TVs and CLIs use: the tool shows a short code, the user approves it on the site, and the tool receives a key.
+
+**1. Start.** No key needed:
+
+```bash
+curl -X POST https://thatfixedit.info/api/connect \
+  -H "Content-Type: application/json" \
+  -d '{"client_name": "My Discord bot"}'
+```
+
+```json
+{
+  "device_code": "tfidc_9f2c…",
+  "user_code": "BCDF-GHJK",
+  "verification_url": "https://thatfixedit.info/connect",
+  "verification_url_complete": "https://thatfixedit.info/connect?code=BCDF-GHJK",
+  "expires_in": 900,
+  "interval": 5,
+  "message": "Open https://thatfixedit.info/connect and enter the code BCDF-GHJK to let \"My Discord bot\" post fixes as you."
+}
+```
+
+`client_name` (2–100 characters) is shown to the user and becomes the key's name. Keep `device_code` secret: it's what claims the key.
+
+**2. Send the user to approve it.** Show `user_code` and `verification_url`, or open `verification_url_complete` in their browser. They log in if needed, see the tool's name, and click **Approve** or **Deny**.
+
+**3. Poll for the key** every `interval` seconds until it's approved, denied or expired (15 minutes):
+
+```bash
+curl -X POST https://thatfixedit.info/api/connect/token \
+  -H "Content-Type: application/json" \
+  -d '{"device_code": "tfidc_9f2c…"}'
+```
+
+| Response | Meaning | What to do |
+|---|---|---|
+| `200` with `api_key` | Approved. Also has `key_name`, `username`, `display_name`, `default_status` | Store the key securely. It's only returned once |
+| `400`, `"code": "authorization_pending"` | Not approved yet | Wait `interval` seconds and poll again |
+| `400`, `"code": "slow_down"` | You polled too soon | Wait `interval` seconds before the next poll |
+| `400`, `"code": "access_denied"` | The user clicked Deny | Stop. Start again only if the user asks |
+| `400`, `"code": "expired_token"` | Expired, already used, or not a valid code | Start again with step 1 |
+| `409`, `"code": "too_many_keys"` | The user already has 20 keys | Ask them to revoke one on their Account page, then start again |
+
+The key works like any other: the user sees it on their Account page (marked "connected") and can revoke it there. `POST /api/connect` counts against the [public rate limit](#public-read-api), and an IP address can have up to 10 requests waiting at once.
+
+<a id="webhooks"></a>
+### Webhooks
+
+Instead of polling [`GET /api/messages`](#get-apimessages), set a URL and the site will POST each new message to it: a fix held for review, approved, not approved, removed, published or unpublished by an admin, or a note from an admin.
+
+**Set it** on the Account page (**Webhook**), or with the API:
+
+```bash
+curl -X PUT https://thatfixedit.info/api/webhook \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/hooks/thatfixedit"}'
+```
+
+The response includes `secret` (`whsec_…`) the first time, and when you send `"rotate_secret": true`. **Store it: it isn't shown again.** One webhook per user; `PUT` again to change the URL, `DELETE /api/webhook` to remove it, `POST /api/webhook/test` to send a test (`{"delivered": true, "status": 204, "error": null}`), and `GET /api/webhook` to see its state and the last 10 deliveries.
+
+**What arrives** is a `POST` with a JSON body:
+
+```json
+{
+  "event": "message.created",
+  "delivery_id": 381,
+  "created_at": "2026-11-30T18:04:11+00:00",
+  "message": {
+    "id": 57, "kind": "approved", "subject": "Your fix was approved", "body": "…", "note": null,
+    "from": "Admin (Tom Beebe)", "fix_id": 12, "fix_url": "https://thatfixedit.info/fix/12-…",
+    "fix_status": "published", "read": false, "created_at": "2026-11-30T18:04:11+00:00"
+  }
+}
+```
+
+`message` is the same object as in [`GET /api/messages`](#get-apimessages). A test sends `"event": "ping"` with a short `message` string instead. Ignore events you don't recognise; more may be added.
+
+**Headers:**
+
+| Header | Value |
+|---|---|
+| `X-TFI-Event` | `message.created` or `ping` |
+| `X-TFI-Delivery` | The delivery's ID (the same on retries, so you can skip duplicates) |
+| `X-TFI-Timestamp` | Unix time when it was signed |
+| `X-TFI-Signature` | `sha256=` + hex HMAC-SHA256 of `<timestamp>.<raw body>`, keyed with your secret |
+
+**Check the signature** before trusting a delivery, and reject old timestamps (e.g. more than 5 minutes) to stop replays:
+
+```python
+import hashlib, hmac, time
+
+def verify(secret: str, headers, raw_body: bytes) -> bool:
+    ts = headers["X-TFI-Timestamp"]
+    expected = "sha256=" + hmac.new(secret.encode(), f"{ts}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, headers["X-TFI-Signature"]) and abs(time.time() - int(ts)) < 300
+```
+
+```javascript
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(secret, headers, rawBody) {   // rawBody: the Buffer as received, before JSON.parse
+  const ts = headers["x-tfi-timestamp"];
+  const expected = "sha256=" + createHmac("sha256", secret).update(`${ts}.`).update(rawBody).digest("hex");
+  const got = headers["x-tfi-signature"] ?? "";
+  return got.length === expected.length && timingSafeEqual(Buffer.from(got), Buffer.from(expected))
+    && Math.abs(Date.now() / 1000 - Number(ts)) < 300;
+}
+```
+
+**Delivery rules:**
+
+- Reply with any `2xx` within 5 seconds. Do slow work after replying.
+- Redirects aren't followed: give the final URL.
+- Anything else is retried 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours later, then given up (6 attempts). After 50 failed attempts in a row the webhook is switched off and the user gets a message; saving it again switches it back on.
+- Deliveries can arrive more than once or out of order: use `delivery_id` and `message.id`.
+- The URL must be `https://` and reach a public address. Private, local and link-local addresses are refused, both when it's saved and at every delivery.
+- Messages also stay available through `GET /api/messages`, so a missed delivery can always be caught up.
+
 <a id="public-read-api"></a>
 ### Public read API (no key)
 
@@ -596,6 +731,13 @@ Drafts, fixes held for review, and IDs that don't exist all return `404`.
 #### GET /api/public/tags
 
 Every tag used by a published fix, most used first: `{"tags": [{"name": "aix", "slug": "aix", "fixes": 12}, ...]}` (up to 1,000).
+
+---
+
+<a id="openapi"></a>
+### OpenAPI description
+
+A machine-readable description of every endpoint is at **`/api/openapi.json`** (OpenAPI 3.1; also in the repository as [`docs/openapi.json`](openapi.json)). Use it to generate a client, for example with `openapi-generator-cli generate -i https://thatfixedit.info/api/openapi.json -g python -o client/`, or import it into Postman or Insomnia. This document stays the reference for the rules behind the fields (drafts, the private-info scan, limits).
 
 ---
 
@@ -713,11 +855,12 @@ Errors return a JSON body with an `error` message. Validation errors also includ
 | Status | Meaning | What to do |
 |---|---|---|
 | `400` | Body isn't valid JSON (or isn't a JSON object) | Fix the payload |
-| `403` with `"code": "https_required"` | The request was sent over plain HTTP | Use `https://`. If a key was sent, reissue it |
+| `403` with `"code": "https_required"` | The request was sent over plain HTTP | Use `https://`. If a key was sent, revoke it and create a new one |
 | `403` with body `error code: 1010` | Blocked by Cloudflare before reaching the API, usually because of the client's default `User-Agent` | Send a descriptive `User-Agent` header (see [Authentication](#2-authentication)) |
-| `401` | Key missing, malformed, invalid or revoked | Ask the user to check or reissue their key on the Account page |
+| `401` | Key missing, malformed, invalid or revoked | Ask the user to check the key, or create a new one on the Account page (or [connect](#connecting-a-tool) again) |
 | `404` | Unknown `/api/` endpoint, or (for `/api/fixes/{id}`) no fix with that ID belongs to you | Check the path and ID |
 | `405` | Wrong HTTP method | Use the method listed above |
+| `409` with `"code": "too_many_keys"` | [Connecting a tool](#connecting-a-tool) when the user already has 20 keys | Ask the user to revoke a key, then start again |
 | `409` | `PATCH` with an `if_version` that's out of date (`"code": "conflict"`), or a `POST` whose [`Idempotency-Key`](#idempotency-key) is still being processed (`"code": "request_in_progress"`) | `conflict`: `GET` it again, re-apply the change, resend. `request_in_progress`: wait a moment and retry with the same key |
 | `413` | Request body over 3 MB (`"code": "too_large"`) | Shorten it, e.g. trim long command output |
 | `415` | `Content-Type` isn't `application/json` | Set the header |
@@ -940,7 +1083,7 @@ console.log(data.message);
 
 **Confirm deletes.** `DELETE` is permanent. Only delete when the user has asked for it.
 
-**Protect the key.** Treat it like a password: keep it out of logs, prompts, screenshots, source control and error messages. If it leaks, the user can reissue it on the Account page.
+**Protect the key.** Treat it like a password: keep it out of logs, prompts, screenshots, source control and error messages. If it leaks, the user can revoke it on the Account page.
 
 **Respect the user's draft setting.** Don't send `"status": "published"` or `"ack_sensitive": true` just to get around a draft. Leave out `status` unless the user explicitly asks for something different.
 

@@ -55,6 +55,7 @@ $routes = [
     ['GET',  '#^/api/public/fixes$#',         'public_list_fixes'],
     ['GET',  '#^/api/public/fixes/(\d+)$#',   'public_get_fix'],
     ['GET',  '#^/api/public/tags$#',          'public_tags'],
+    ['GET',  '#^/api/openapi\.json$#',        'public_openapi'],
 
     ['GET',  '#^/api/me$#',                   'api_me'],
     ['GET',  '#^/api/webhook$#',              'api_webhook_get'],

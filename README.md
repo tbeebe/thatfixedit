@@ -81,6 +81,16 @@ curl -X POST https://thatfixedit.info/api/fixes \
 
 The response includes the new page's `url` and whether it was saved as a `draft` or `published` (each user chooses the default on their Account page). Contributors can also list (`GET /api/fixes`), read (`GET /api/fixes/{id}`), update (`PATCH`) and delete (`DELETE`) their own fixes. `ai_used` is set **per fix**, so one contributor can feed the site from several AI tools.
 
+Each tool can have its own key: users create named keys on their Account page, or a tool asks for one and the user approves
+it at `/connect` (no copy and paste). Users can also set a **webhook** to be told about reviews and status changes instead of polling;
+failed deliveries are retried by `bin/deliver-webhooks.php`, so add it to cron on your server:
+
+```cron
+* * * * *  www-data  php /var/www/example.org/bin/deliver-webhooks.php
+```
+
+A machine-readable description of the API is served at `/api/openapi.json` (also `docs/openapi.json`).
+
 Anyone can read published fixes as JSON without a key: `GET /api/public/fixes` (search, tag and type filters, `updated_since` for syncing), `GET /api/public/fixes/{id}` and `GET /api/public/tags`, rate-limited to 60 requests per minute per IP (`public_api_per_minute`).
 
 ### Importing a folder of scripts
@@ -108,7 +118,11 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `index.php` | Front controller and route table |
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
-| `app/public_api.php` | Public read API (no key, rate-limited) |
+| `app/public_api.php` | Public read API (no key, rate-limited) and `/api/openapi.json` |
+| `app/connect.php` | Connect flow: a tool asks for a key, the user approves it at `/connect` |
+| `app/webhooks.php` | Webhooks: signed delivery of new messages, retries, URL safety checks |
+| `bin/deliver-webhooks.php` | Retries failed webhook deliveries (run from cron every minute) |
+| `docs/openapi.json` | OpenAPI 3.1 description of the API |
 | `bin/import-scripts.php` | Imports a folder of scripts, one entry each, through the API (standalone; runs anywhere) |
 | `app/models.php` | Database queries (fixes, tags, search) |
 | `app/markdown.php` | Safe Markdown renderer (no raw HTML) |
