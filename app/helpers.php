@@ -17,6 +17,17 @@ function show_info(): bool
     return $v === true || (is_string($v) && strtolower(trim($v)) === 'true');
 }
 
+/**
+ * Licence for published content (config 'content_license' => ['name' => ..., 'url' => ...]).
+ * Default CC BY 4.0: anyone may reuse it, including commercially, as long as they credit the author
+ * and link back. No permission or notification needed. Set 'content_license' => null for none.
+ */
+function content_license(): ?array
+{
+    $l = config('content_license', ['name' => 'CC BY 4.0', 'url' => 'https://creativecommons.org/licenses/by/4.0/']);
+    return is_array($l) && !empty($l['name']) ? ['name' => (string)$l['name'], 'url' => (string)($l['url'] ?? '')] : null;
+}
+
 /** True on a staging/test install (config 'environment' => 'test'). */
 function is_test_site(): bool
 {

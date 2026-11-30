@@ -37,4 +37,8 @@ return [
     // phone numbers, and entries get an optional "Internal name" field (customer, project, ticket). Secrets (passwords, keys, tokens) are still removed and flagged. Leave false on any
     // public site: published entries would show your clients' details.
     'show_info' => false,
+
+    // Licence for published fixes, shown on each page, in the API and in search engines' data.
+    // Default CC BY 4.0: reuse allowed with credit to the author and a link back. null = none shown.
+    // 'content_license' => ['name' => 'CC BY 4.0', 'url' => 'https://creativecommons.org/licenses/by/4.0/'],
 ];

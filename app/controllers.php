@@ -104,6 +104,7 @@ function page_fix(string $id, string $slug = ''): never
             'publisher' => ['@type' => 'Organization', 'name' => config('site_name'), 'url' => url('/')],
             'keywords' => implode(', ', array_column($fix['tags'], 'name')),
             'articleSection' => 'Technical fixes',
+            ...(content_license() && content_license()['url'] !== '' ? ['license' => content_license()['url']] : []),
         ],
     ]);
 }

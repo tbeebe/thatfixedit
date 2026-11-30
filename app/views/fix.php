@@ -87,6 +87,11 @@ $human = is_human_written($fix['ai_used']); ?>
   </section>
   <?php endif; ?>
   <?php code_tools_end(); ?>
+  <?php if ($lic = content_license()): ?>
+    <p class="license-note">Shared by <?= e($fix['author'] ?? 'a former contributor') ?> under
+      <?= $lic['url'] !== '' ? '<a href="' . e($lic['url']) . '" rel="license">' . e($lic['name']) . '</a>' : e($lic['name']) ?>:
+      you may reuse it with credit to the author and a link to this page.</p>
+  <?php endif; ?>
   <?php if ($fix['status'] === 'published' && !can_edit($fix)): ?>
     <p class="report-link">Something wrong with this fix? <a href="/fix/<?= (int)$fix['id'] ?>/report" rel="nofollow">Report it</a></p>
   <?php endif; ?>

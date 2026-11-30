@@ -157,6 +157,11 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <label class="check"><input type="radio" name="status" value="draft" <?= $form['status'] === 'draft' ? 'checked' : '' ?>> Save as draft</label>
     <button class="btn">Save</button>
   </div>
+  <?php if ($lic = content_license()): ?>
+  <p class="muted small license-note">Published fixes are shared under
+    <?= $lic['url'] !== '' ? '<a href="' . e($lic['url']) . '" target="_blank" rel="license noopener">' . e($lic['name']) . '</a>' : e($lic['name']) ?>:
+    anyone may reuse them with credit to you and a link back. Only publish what you have the right to share.</p>
+  <?php endif; ?>
 </form>
 
 <?php if ($fix): ?>

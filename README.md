@@ -141,4 +141,7 @@ and the moderation filters).
 [MIT](LICENSE). You're free to use, modify and redistribute this code, including commercially, as long as the copyright
 and license notice in [LICENSE](LICENSE) stays with it.
 
-The license covers the code in this repository, not the fixes that contributors publish on thatfixedit.info.
+The MIT license covers the code in this repository. The fixes contributors publish on thatfixedit.info are shared under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may reuse them, including commercially, with credit to the
+contributor and a link to the fix; no permission or notification is needed. Each page, the public API and the page's
+structured data say so. On your own install, set `content_license` in `app/config.php` to use a different licence (or `null` for none).

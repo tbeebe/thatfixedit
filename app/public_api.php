@@ -79,6 +79,7 @@ function public_fix_out(array $f, bool $full, ?array $messages = null): array
         'published_at' => $f['published_at'] ? iso_date($f['published_at']) : null,
         'updated_at' => iso_date($f['updated_at']),
         'summary' => $f['summary'],
+        'license' => content_license(),
     ];
     if ($full) {
         $out['script'] = $f['kind'] === 'script'

@@ -348,6 +348,8 @@ Content-Type: application/json; charset=utf-8
 | `warnings` | array of strings | Possible private information that was found, e.g. `"IPv4 address: 10.1.2.3"`. Can be non-empty even when published (with `ack_sensitive`). |
 | `version` | string | The fix's current [version](#get-apifixesid), so you can `PATCH` it straight away with `if_version` without a `GET` first |
 
+**Licence.** Published fixes are shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may reuse them with credit to the contributor and a link back. Only submit content the user has the right to share this way.
+
 Each successful call creates a **new** fix, so retrying a successful request makes a duplicate, unless you send an [`Idempotency-Key`](#idempotency-key) (or, for script entries, a `source_ref`). See [guidelines](#10-guidelines-for-client-developers).
 
 <a id="script-entries"></a>
@@ -532,7 +534,7 @@ Published fixes can be read as JSON by anyone: no account, no key. Use it for se
 - **Rate limit:** 60 requests per minute per IP address. Every response has `X-RateLimit-Limit` and `X-RateLimit-Remaining`; over the limit you get `429` with `"code": "rate_limited"` and a `Retry-After` header (seconds).
 - **CORS is open** (`Access-Control-Allow-Origin: *`), so JavaScript on any website can call it.
 - **Caching:** responses may be cached for a minute (lists) or five minutes (single fixes and tags).
-- **Credit the author.** Each fix was written and shared by the person in `author`. If you show or republish one, link to its `url` and name the author. The MIT licence covers the site's code, not this content.
+- **Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).** You may copy, adapt and republish fixes, including commercially. The only requirement is credit: name the person in `author` and link to the fix's `url`. You don't need to ask permission or tell anyone. Each fix carries a `license` field (`{"name": "CC BY 4.0", "url": "..."}`) so you can show it. (Self-hosted copies of the site may set a different licence; the field says which. The MIT licence covers the site's code, not this content.)
 
 #### GET /api/public/fixes
 
@@ -570,7 +572,8 @@ curl "https://thatfixedit.info/api/public/fixes?q=print+queue+stuck&limit=5"
       "author": "Tom",
       "published_at": "2026-11-27T19:09:19+00:00",
       "updated_at": "2026-11-27T19:11:16+00:00",
-      "summary": "**Problem:** A print queue on AIX 7.2 ..."
+      "summary": "**Problem:** A print queue on AIX 7.2 ...",
+      "license": { "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/" }
     }
   ]
 }
