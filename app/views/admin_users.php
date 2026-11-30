@@ -1,6 +1,7 @@
 <?php /** @var array $users @var ?string $error */ $me = current_user(); ?>
 <h1>Manage users</h1>
 <p class="muted">Only these accounts can post. Anyone can read.</p>
+<?php if (show_info()): ?><p class="alert alert-warn"><strong>Internal copy mode is on</strong> (<code>show_info</code> in <code>app/config.php</code>): document imports keep people's names, contact details and customer names, and the private-info scan doesn't flag email addresses or phone numbers. Don't use this on a public site.</p><?php endif; ?>
 <?php if (!ai_import_enabled()): ?><p class="muted">Document import (Claude) is off for the whole site: there's no <code>anthropic_api_key</code> in <code>app/config.php</code>. Accounts allowed to use it get it once a key is added.</p><?php endif; ?>
 <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
 

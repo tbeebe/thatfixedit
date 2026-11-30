@@ -274,7 +274,10 @@ $config = "<?php\n"
     . "    // Optional: an Anthropic API key turns on document import (Claude converts an uploaded email\n"
     . "    // or document into a draft) for the accounts an admin allows on /admin/users.\n"
     . "    'anthropic_api_key'     => {$x((string)getenv('TFI_ANTHROPIC_KEY'))},\n"
-    . "    'ai_import_daily_limit' => 50,   // conversions per user per 24 hours\n"
+    . "    'ai_import_daily_limit' => 50,   // conversions per user per 24 hours\n\n"
+    . "    // Internal copies only: true keeps names, contact details and customer names in imports.\n"
+    . "    // Leave false on a public site. See app/config.sample.php.\n"
+    . "    'show_info' => false,\n"
     . "];\n";
 $target = TFI_ROOT . '/app/config.php';
 $tmp = $target . '.tmp' . getmypid();

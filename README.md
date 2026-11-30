@@ -53,6 +53,7 @@ private-info scan, hate-speech filter and draft/publish rules all still apply.
 - **Files:** `.eml`, `.pdf`, `.docx`, `.txt`, `.md`, `.html` or pasted text, up to 10 MB or PHP's `upload_max_filesize`, whichever is lower. Outlook `.msg` isn't supported: save as `.eml` or print to PDF.
 - **Privacy:** the document is sent to Anthropic. The upload is deleted once it's converted, and the result after a day. Usage (tokens per conversion) stays in the `ai_imports` table for 90 days.
 - **Model:** `claude-opus-5-5` by default (`ai_import_model`).
+- **Internal copies:** `'show_info' => true` keeps people's names, contact details and customer/project names in imports, and stops the private-info scan flagging email addresses and phone numbers (secrets are still removed and flagged). It's off by default; never turn it on for a public site. `/admin/users` shows a warning while it's on.
 
 ## Upgrading an existing install
 

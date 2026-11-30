@@ -14,6 +14,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
   <div class="alert alert-info">
     <strong>Converted<?= $done['source'] !== '' ? ' from ' . e($done['source']) : '' ?> by Claude<?= !empty($done['article']) ? ' as an article' : '' ?>.</strong>
     <?php if (!empty($done['article'])): ?>Check that the article below matches your original (nothing left out or reworded) and that the "In short" summary is right.
+    <?php elseif (show_info()): ?>Check everything before saving. Names, contact details and customer names were kept (this is an internal copy); passwords and other secrets were removed.
     <?php else: ?>Check everything before saving, especially that names, addresses and other private details were removed.<?php endif; ?> It's set to save as a draft.
     <?php if (!$done['resolved']): ?><br><strong>The document doesn't show a confirmed fix.</strong> Only share it if you know what solved it.<?php endif; ?>
     <?php if ($done['note'] !== ''): ?><br>Claude's note: <?= e($done['note']) ?><?php endif; ?>
@@ -38,7 +39,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
   <summary>Import from an email or document <small class="muted">(converted by Claude)</small></summary>
   <?php if (!empty($import['import_error'])): ?><div class="alert"><?= e($import['import_error']) ?></div><?php endif; ?>
   <p class="muted">Upload or paste an email thread, support ticket, chat transcript, notes or an article you wrote, and Claude will turn it
-    into a draft below: title, summary, tags, and the conversation (with names, addresses and other personal details replaced) or the article. Nothing is saved until you
+    into a draft below: title, summary, tags, and the conversation (<?= show_info() ? 'keeping names, contact details and customer names, since this is an internal copy' : 'with names, addresses and other personal details replaced' ?>) or the article. Nothing is saved until you
     review it and click Save. The document is sent to Anthropic to be converted.</p>
   <form method="post" action="/submit/import" enctype="multipart/form-data" class="form" id="ai-import-form">
     <?= csrf_field() ?>

@@ -31,4 +31,10 @@ return [
     'anthropic_api_key'     => '',
     'ai_import_daily_limit' => 50,                 // conversions per user per 24 hours
     // 'ai_import_model'    => 'claude-opus-5-5',  // Claude model used for conversions
+
+    // Internal copies only. true = document imports keep people's names, contact details (email,
+    // phone) and customer/project names, and the private-info scan stops flagging email addresses and
+    // phone numbers. Secrets (passwords, keys, tokens) are still removed and flagged. Leave false on any
+    // public site: published entries would show your clients' details.
+    'show_info' => false,
 ];

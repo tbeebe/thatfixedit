@@ -6,6 +6,16 @@ function config(string $key, mixed $default = null): mixed
     return $GLOBALS['config'][$key] ?? $default;
 }
 
+/**
+ * Internal copy (config 'show_info' => true): document imports keep people's names, contact details and
+ * customer/project names, and the private-info scan doesn't flag email addresses or phone numbers.
+ * Off by default, for public sites.
+ */
+function show_info(): bool
+{
+    return config('show_info', false) === true;
+}
+
 /** True on a staging/test install (config 'environment' => 'test'). */
 function is_test_site(): bool
 {
@@ -283,6 +293,9 @@ function sensitive_scan(string $text): array
         'AWS access key'           => '/\bAKIA[0-9A-Z]{16}\b/',
         'internal hostname'        => '/\b[\w-]+\.(local|lan|corp|internal|intra)\b/i',
     ];
+    if (show_info()) {
+        unset($checks['email address']); // internal copy: contact details are kept on purpose
+    }
     $found = [];
     foreach ($checks as $label => $re) {
         if (preg_match_all($re, $text, $m)) {
@@ -308,6 +321,9 @@ function sensitive_scan(string $text): array
         // International: +44 20 7946 0958, +49-30-1234567
         'phone number' => ['/(?<![\w.\-+])(?:\+?1[ .\-]?)?(?:\(\d{3}\)\s?|\d{3}[ .\-])\d{3}[ .\-]\d{4}(?![\w\-]|\.\d)|(?<![\w+])\+(?!1\b)\d{1,3}(?:[ .\-]?\(?\d{1,4}\)?){2,5}(?![\w\-]|\.\d)/', 'scan_phone'],
     ];
+    if (show_info()) {
+        unset($validated['phone number']);
+    }
     foreach ($validated as $label => [$re, $check]) {
         if (!preg_match_all($re, $text, $m)) {
             continue;

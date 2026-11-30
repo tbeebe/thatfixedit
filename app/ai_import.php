@@ -377,6 +377,7 @@ function mime_part_text(array $headers, string $body, int $depth): string
 function ai_import_system_prompt(): string
 {
     $site = (string)config('site_name');
+    $privacy = show_info() ? ai_import_privacy_internal() : ai_import_privacy_public();
     return <<<PROMPT
 You convert documents into entries for {$site}, a public library of technical fixes and write-ups. There are two kinds of entry:
 - "conversation": a back-and-forth that solved a problem (an email thread, a support ticket, a chat with people or with an AI). It has a title, a short summary of the fix, tags, and the conversation as a series of turns.
@@ -397,11 +398,7 @@ The article (articles only)
 - Keep the author's text as written: don't summarise, shorten, reorder or rewrite it, and keep every section, example and code sample. Only fix formatting lost when it was copied: turn headings into Markdown headings (## and ###), lists into Markdown lists, tables into Markdown tables, and code, commands, configuration and output into fenced code blocks tagged with their language.
 - Leave out page furniture that isn't part of the article: site navigation, "share this" and comment sections, related-post lists, cookie notices, and the author byline and bio.
 
-Privacy: the entry will be public.
-- In conversations, replace people's names with their role ("the requester", "the support engineer", "a colleague"). Never keep a real person's name. In an article, leave out the author's byline, but keep names that are part of the subject (a product, or a well-known person or project the article is about).
-- Replace email addresses with user@example.com (or name@example.com), IP addresses with 192.0.2.x, and internal hostnames and domains with names under example (db01.example, corp.example).
-- Replace the names of the companies involved with "the company" or "the vendor", unless it's a public product or vendor that matters to the fix (e.g. Microsoft, Cisco, Red Hat).
-- Remove phone numbers, street addresses, ticket and case numbers, account and customer numbers, serial numbers, license keys, passwords and tokens. Where a secret appears in a command, write ********.
+{$privacy}
 
 Fields
 - kind: "conversation" or "article", as above.
@@ -415,6 +412,30 @@ Fields
 - usable: false only if the document isn't technical at all; explain why in note.
 - note: one or two sentences for the person who will review the draft: anything you were unsure about, or removed, that they should check. Empty if there's nothing.
 PROMPT;
+}
+
+/** Privacy rules for a public site (the default). */
+function ai_import_privacy_public(): string
+{
+    return <<<'RULES'
+Privacy: the entry will be public.
+- In conversations, replace people's names with their role ("the requester", "the support engineer", "a colleague"). Never keep a real person's name. In an article, leave out the author's byline, but keep names that are part of the subject (a product, or a well-known person or project the article is about).
+- Replace email addresses with user@example.com (or name@example.com), IP addresses with 192.0.2.x, and internal hostnames and domains with names under example (db01.example, corp.example).
+- Replace the names of the companies involved with "the company" or "the vendor", unless it's a public product or vendor that matters to the fix (e.g. Microsoft, Cisco, Red Hat).
+- Remove phone numbers, street addresses, ticket and case numbers, account and customer numbers, serial numbers, license keys, passwords and tokens. Where a secret appears in a command, write ********.
+RULES;
+}
+
+/** Privacy rules for an internal copy ('show_info' => true): contacts and customers are kept. */
+function ai_import_privacy_internal(): string
+{
+    return <<<'RULES'
+Privacy: this is an internal copy, read only by colleagues, so keep who was involved.
+- Keep people's names, roles and contact details (email addresses, phone numbers), and the names of customers, clients, companies and projects, exactly as they appear. In a conversation, say who each turn is from where it isn't obvious.
+- Keep ticket, case and project numbers.
+- In an article, still leave out the site's byline and bio boxes (page furniture), but keep names that are part of the content.
+- Still remove secrets: passwords, tokens, API keys, private keys, license keys and connection strings with credentials. Where a secret appears in a command, write ********.
+RULES;
 }
 
 function ai_import_schema(): array
