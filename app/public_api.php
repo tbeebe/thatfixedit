@@ -105,7 +105,7 @@ function public_list_fixes(): never
     $params = [];
     if (($kind = $g('kind')) !== '') {
         if (!in_array($kind, FIX_KINDS, true)) {
-            public_error(422, '"kind" must be "' . implode('", "', FIX_KINDS) . '".');
+            public_error(422, '"kind" must be "chat", "script" or "article".');
         }
         $where[] = 'f.kind = ?';
         $params[] = $kind;
@@ -142,8 +142,11 @@ function public_list_fixes(): never
     if ($q !== '') {
         $where[] = 'MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)';
         $params[] = $q;
-        $scoreSel = ', (MATCH(f.title) AGAINST (? IN NATURAL LANGUAGE MODE) * 3 + MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)) AS score';
-        $scoreParams = [$q, $q];
+        // Ranked like the site's search: fixes containing every word first, then by relevance.
+        $all = ft_all_terms_query($q);
+        $scoreSel = ', ' . ($all !== '' ? '(MATCH(f.title, f.summary, f.body_text) AGAINST (? IN BOOLEAN MODE) > 0)' : '0') . ' AS has_all'
+            . ', (MATCH(f.title) AGAINST (? IN NATURAL LANGUAGE MODE) * 3 + MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)) AS score';
+        $scoreParams = $all !== '' ? [$all, $q, $q] : [$q, $q];
     }
     $from = 'FROM fixes f LEFT JOIN users u ON u.id = f.user_id';
     $count = function () use (&$where, &$params, $from): int {
@@ -168,7 +171,7 @@ function public_list_fixes(): never
     $order = match (true) {
         $sort === 'updated' => 'f.updated_at DESC, f.id DESC',
         $sort === 'published' || $scoreSel === '' => 'f.published_at DESC, f.id DESC',
-        default => 'score DESC, f.published_at DESC, f.id DESC',
+        default => 'has_all DESC, score DESC, f.published_at DESC, f.id DESC',
     };
     $st = db()->prepare('SELECT ' . FIX_LIST_COLS . "$scoreSel $from WHERE " . implode(' AND ', $where) . " ORDER BY $order LIMIT ? OFFSET ?");
     $st->execute([...$scoreParams, ...$params, $limit, $offset]);
