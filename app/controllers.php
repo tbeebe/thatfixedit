@@ -593,11 +593,14 @@ function page_account(?string $error = null): never
     csrf_token();
     // A newly issued key is shown exactly once, then forgotten.
     $newKey = $_SESSION['new_api_key'] ?? null;
-    unset($_SESSION['new_api_key']);
+    $newSecret = $_SESSION['new_webhook_secret'] ?? null;
+    unset($_SESSION['new_api_key'], $_SESSION['new_webhook_secret']);
     header('Cache-Control: no-store');
     render('account', [
         'error'  => $error,
-        'apiKey' => api_key_info((int)$u['id']),
+        'apiKeys' => api_keys_for((int)$u['id']),
+        'webhook' => webhook_for((int)$u['id']),
+        'newWebhookSecret' => $newSecret,
         'apiDefaultStatus' => api_default_status((int)$u['id']),
         'newKey' => $newKey,
     ], ['title' => 'Account', 'robots' => 'noindex']);
@@ -610,14 +613,26 @@ function do_account(): never
 
     $action = (string)($_POST['action'] ?? 'password');
     if ($action === 'issue_key') {
-        $_SESSION['new_api_key'] = issue_api_key((int)$u['id']);
-        flash('New API key issued. Any previous key has stopped working.');
+        $key = issue_api_key((int)$u['id'], (string)($_POST['key_name'] ?? ''));
+        if ($key === null) {
+            page_account('You have ' . API_KEYS_PER_USER . ' keys, the most allowed. Revoke one you no longer use first.');
+        }
+        $_SESSION['new_api_key'] = $key;
+        flash('New API key created. Your other keys keep working.');
         redirect('/account#api-key');
     }
     if ($action === 'revoke_key') {
-        revoke_api_key((int)$u['id']);
-        flash('API key revoked.');
+        revoke_api_key((int)$u['id'], (int)($_POST['key_id'] ?? 0));
+        flash('API key revoked. Anything using it has stopped working.');
         redirect('/account#api-key');
+    }
+    if ($action === 'revoke_all_keys') {
+        $n = revoke_all_api_keys((int)$u['id']);
+        flash("Revoked $n API key" . ($n === 1 ? '' : 's') . '.');
+        redirect('/account#api-key');
+    }
+    if (in_array($action, ['webhook_save', 'webhook_delete', 'webhook_rotate', 'webhook_test'], true)) {
+        account_webhook_action((int)$u['id'], $action);
     }
     if ($action === 'api_prefs') {
         $status = ($_POST['api_default_status'] ?? '') === 'published' ? 'published' : 'draft';
@@ -654,7 +669,9 @@ function page_admin_users(?string $error = null): never
     require_admin();
     csrf_token();
     $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
-        u.api_key_prefix, u.api_key_last_used_at, u.is_test_account, u.allow_ai_import,
+        (SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id) AS key_count,
+        (SELECT MAX(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id) AS key_last_used,
+        u.is_test_account, u.allow_ai_import,
         (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
     render('admin_users', ['users' => $users, 'error' => $error], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
@@ -716,8 +733,8 @@ function do_admin_users(): never
             break;
 
         case 'revoke_key':
-            revoke_api_key($uid);
-            flash('API key revoked.');
+            $n = revoke_all_api_keys($uid);
+            flash("Revoked $n API key" . ($n === 1 ? '' : 's') . '.');
             break;
 
         case 'message':

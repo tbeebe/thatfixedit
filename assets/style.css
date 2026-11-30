@@ -362,3 +362,8 @@ mark.flag-hit { background: #ffd54f; color: #000; padding: 0 3px; border-radius:
 .spinner { display: inline-block; width: 1em; height: 1em; vertical-align: -2px; margin-right: 6px; border: 2px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* API keys, webhook, connect */
+.wide-card .inline-form input { width: auto; flex: 1; min-width: 0; }
+.key-table td { vertical-align: middle; }
+.key-new { margin-bottom: 6px; }

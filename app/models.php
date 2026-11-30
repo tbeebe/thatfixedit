@@ -274,27 +274,55 @@ function api_key_hash(string $key): string
     return hash('sha256', $key);
 }
 
-/** Issue (or reissue) a user's API key. The old key stops working immediately. Returns the plaintext key — show it once. */
-function issue_api_key(int $userId): string
+const API_KEYS_PER_USER = 20;
+
+/**
+ * Create a new named API key for a user (one per tool; other keys keep working).
+ * Returns the plaintext key: show it once, it isn't stored. Null when the user has the maximum.
+ */
+function issue_api_key(int $userId, string $name = 'API key', string $via = 'account'): ?string
 {
+    if (count(api_keys_for($userId)) >= API_KEYS_PER_USER) {
+        return null;
+    }
+    $name = char_cut(trim(preg_replace('/\s+/u', ' ', clean_text_line($name)) ?? ''), 100) ?: 'API key';
     $key = API_KEY_PREFIX . bin2hex(random_bytes(24));
-    db()->prepare('UPDATE users SET api_key_hash = ?, api_key_prefix = ?, api_key_created_at = NOW(), api_key_last_used_at = NULL WHERE id = ?')
-        ->execute([api_key_hash($key), substr($key, 0, 12), $userId]);
+    db()->prepare('INSERT INTO api_keys (user_id, name, key_hash, key_prefix, created_via) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$userId, $name, api_key_hash($key), substr($key, 0, 12), $via === 'connect' ? 'connect' : 'account']);
     return $key;
 }
 
-function revoke_api_key(int $userId): void
+/** Control characters and invalid UTF-8 removed (for short labels such as key names). */
+function clean_text_line(string $s): string
 {
-    db()->prepare('UPDATE users SET api_key_hash = NULL, api_key_prefix = NULL, api_key_created_at = NULL, api_key_last_used_at = NULL WHERE id = ?')
-        ->execute([$userId]);
+    if (!preg_match('//u', $s)) {
+        $s = (string)iconv('UTF-8', 'UTF-8//IGNORE', $s);
+    }
+    return preg_replace('/[\x00-\x1F\x7F]/', ' ', $s) ?? '';
 }
 
-function api_key_info(int $userId): ?array
+/** Revoke one of a user's keys. Returns whether it existed. */
+function revoke_api_key(int $userId, int $keyId): bool
 {
-    $st = db()->prepare('SELECT api_key_prefix AS prefix, api_key_created_at AS created_at, api_key_last_used_at AS last_used_at
-        FROM users WHERE id = ? AND api_key_hash IS NOT NULL');
+    $st = db()->prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?');
+    $st->execute([$keyId, $userId]);
+    return $st->rowCount() > 0;
+}
+
+/** Revoke every key a user has. Returns how many. */
+function revoke_all_api_keys(int $userId): int
+{
+    $st = db()->prepare('DELETE FROM api_keys WHERE user_id = ?');
     $st->execute([$userId]);
-    return $st->fetch() ?: null;
+    return $st->rowCount();
+}
+
+/** A user's keys, newest first: id, name, prefix, created_via, created_at, last_used_at. */
+function api_keys_for(int $userId): array
+{
+    $st = db()->prepare('SELECT id, name, key_prefix AS prefix, created_via, created_at, last_used_at FROM api_keys WHERE user_id = ? ORDER BY id DESC');
+    $st->execute([$userId]);
+    return $st->fetchAll();
 }
 
 function api_default_status(int $userId): string
@@ -315,11 +343,12 @@ function user_by_api_key(string $key): ?array
     if (!preg_match('/^' . API_KEY_PREFIX . '[0-9a-f]{48}$/', $key)) {
         return null;
     }
-    $st = db()->prepare('SELECT id, username, display_name, is_admin, api_default_status FROM users WHERE api_key_hash = ?');
+    $st = db()->prepare('SELECT u.id, u.username, u.display_name, u.is_admin, u.api_default_status, k.id AS key_id, k.name AS key_name, k.key_prefix
+        FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?');
     $st->execute([api_key_hash($key)]);
     $u = $st->fetch() ?: null;
     if ($u) {
-        db()->prepare('UPDATE users SET api_key_last_used_at = NOW() WHERE id = ?')->execute([$u['id']]);
+        db()->prepare('UPDATE api_keys SET last_used_at = NOW() WHERE id = ?')->execute([$u['key_id']]);
     }
     return $u;
 }

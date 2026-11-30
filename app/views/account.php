@@ -1,39 +1,55 @@
-<?php /** @var ?string $error @var ?array $apiKey @var ?string $newKey @var string $apiDefaultStatus */ $u = current_user(); ?>
+<?php /** @var ?string $error @var array $apiKeys @var ?string $newKey @var string $apiDefaultStatus @var ?array $webhook @var ?string $newWebhookSecret */ $u = current_user(); ?>
 <section class="card narrow-card wide-card">
   <h1>Account</h1>
   <p class="muted">Logged in as <strong><?= e($u['username']) ?></strong> (shown publicly as “<?= e($u['display_name']) ?>”).</p>
+  <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
 
-  <h2 id="api-key">API key</h2>
-  <p class="muted">Lets tools and scripts (like a Claude skill or other AI integration) post fixes as you. Keep it private, like a password.</p>
+  <h2 id="api-key">API keys</h2>
+  <p class="muted">Let tools and scripts (like a Claude skill or other AI integration) post fixes as you. Give each tool its own key, so you can
+    revoke one without affecting the others. Keep keys private, like a password. A tool can also ask for its own key:
+    you'll be sent to <a href="/connect">Connect a tool</a> to approve it.</p>
 
   <?php if ($newKey): ?>
     <div class="key-reveal" role="alert">
       <p><strong>Copy your new key now. It won’t be shown again.</strong></p>
       <div class="key-box"><code id="new-key"><?= e($newKey) ?></code><button type="button" class="btn btn-small js-copy" data-copy-target="new-key">Copy</button></div>
-      <p class="muted small">If you lose it, just reissue a new one.</p>
+      <p class="muted small">If you lose it, revoke it and create another.</p>
     </div>
   <?php endif; ?>
 
-  <?php if ($apiKey): ?>
-    <dl class="key-meta">
-      <dt>Key</dt><dd><code><?= e($apiKey['prefix']) ?>…</code></dd>
-      <dt>Issued</dt><dd><?= e(fmt_date($apiKey['created_at'])) ?></dd>
-      <dt>Last used</dt><dd><?= e($apiKey['last_used_at'] ? fmt_date($apiKey['last_used_at']) : 'never') ?></dd>
-    </dl>
-    <div class="button-row">
-      <form method="post" action="/account" class="inline js-confirm" data-confirm="Reissue your API key? The current key will stop working immediately.">
-        <?= csrf_field() ?><input type="hidden" name="action" value="issue_key">
-        <button class="btn btn-small">Reissue key</button>
-      </form>
-      <form method="post" action="/account" class="inline js-confirm" data-confirm="Revoke your API key? Anything using it will stop working.">
-        <?= csrf_field() ?><input type="hidden" name="action" value="revoke_key">
-        <button class="btn btn-small btn-ghost">Revoke</button>
-      </form>
-    </div>
-  <?php else: ?>
-    <form method="post" action="/account">
-      <?= csrf_field() ?><input type="hidden" name="action" value="issue_key">
-      <button class="btn btn-small">Generate API key</button>
+  <?php if ($apiKeys): ?>
+  <div class="table-wrap">
+    <table class="admin-table key-table">
+      <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($apiKeys as $k): ?>
+        <tr>
+          <td><?= e($k['name']) ?><?= $k['created_via'] === 'connect' ? ' <span class="badge" title="Approved through Connect a tool">connected</span>' : '' ?></td>
+          <td><code><?= e($k['prefix']) ?>…</code></td>
+          <td><?= e(fmt_date($k['created_at'])) ?></td>
+          <td><?= e($k['last_used_at'] ? fmt_date($k['last_used_at']) : 'never') ?></td>
+          <td>
+            <form method="post" action="/account" class="inline js-confirm" data-confirm="Revoke the key “<?= e($k['name']) ?>”? Anything using it will stop working.">
+              <?= csrf_field() ?><input type="hidden" name="action" value="revoke_key"><input type="hidden" name="key_id" value="<?= (int)$k['id'] ?>">
+              <button class="linklike danger">Revoke</button>
+            </form>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+  <?php endif; ?>
+
+  <form method="post" action="/account" class="form inline-form key-new">
+    <?= csrf_field() ?><input type="hidden" name="action" value="issue_key">
+    <input name="key_name" maxlength="100" placeholder="What it's for, e.g. “Claude skill on my laptop”" aria-label="Key name">
+    <button class="btn btn-small"><?= $apiKeys ? 'Create another key' : 'Create API key' ?></button>
+  </form>
+  <?php if (count($apiKeys) > 1): ?>
+    <form method="post" action="/account" class="inline js-confirm" data-confirm="Revoke all <?= count($apiKeys) ?> API keys? Every tool using them will stop working.">
+      <?= csrf_field() ?><input type="hidden" name="action" value="revoke_all_keys">
+      <button class="linklike danger">Revoke all keys</button>
     </form>
   <?php endif; ?>
 
@@ -75,8 +91,36 @@
     <p>Full details for developers: <a href="https://github.com/tbeebe/thatfixedit/blob/main/docs/API.md" rel="noopener">API reference</a>.</p>
   </details>
 
+  <h2 id="webhook">Webhook</h2>
+  <p class="muted">Get notified instead of polling: every new message to you (a fix held for review, approved, not approved, removed,
+    published or unpublished by an admin, or a note from an admin) is sent to this URL as JSON, signed with your secret.
+    <a href="https://github.com/tbeebe/thatfixedit/blob/main/docs/API.md#webhooks" rel="noopener">How to receive it</a>.</p>
+  <?php if ($newWebhookSecret): ?>
+    <div class="key-reveal" role="alert">
+      <p><strong>Copy your signing secret now. It won’t be shown again.</strong> Use it to check the <code>X-TFI-Signature</code> header.</p>
+      <div class="key-box"><code id="new-secret"><?= e($newWebhookSecret) ?></code><button type="button" class="btn btn-small js-copy" data-copy-target="new-secret">Copy</button></div>
+    </div>
+  <?php endif; ?>
+  <?php if ($webhook && $webhook['disabled_at']): ?>
+    <div class="alert">This webhook was switched off on <?= e(fmt_date($webhook['disabled_at'])) ?> after too many failed deliveries<?= $webhook['last_error'] ? ' (last error: ' . e($webhook['last_error']) . ')' : '' ?>. Fix the endpoint, then click Save to switch it back on.</div>
+  <?php endif; ?>
+  <form method="post" action="/account" class="form inline-form">
+    <?= csrf_field() ?><input type="hidden" name="action" value="webhook_save">
+    <input type="url" name="webhook_url" maxlength="500" value="<?= e($webhook['url'] ?? '') ?>" placeholder="https://example.com/hooks/thatfixedit" aria-label="Webhook URL" required>
+    <button class="btn btn-small">Save</button>
+  </form>
+  <?php if ($webhook): ?>
+    <p class="muted small">
+      Last delivery: <?= $webhook['last_attempt_at'] ? e(fmt_date($webhook['last_attempt_at'])) . ' — ' . ($webhook['last_error'] ? e($webhook['last_error']) : 'OK (HTTP ' . (int)$webhook['last_status'] . ')') : 'none yet' ?>
+    </p>
+    <div class="button-row">
+      <form method="post" action="/account" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="webhook_test"><button class="btn btn-small btn-ghost">Send a test</button></form>
+      <form method="post" action="/account" class="inline js-confirm" data-confirm="Create a new signing secret? Deliveries will be signed with the new one straight away."><?= csrf_field() ?><input type="hidden" name="action" value="webhook_rotate"><button class="btn btn-small btn-ghost">New secret</button></form>
+      <form method="post" action="/account" class="inline js-confirm" data-confirm="Remove the webhook?"><?= csrf_field() ?><input type="hidden" name="action" value="webhook_delete"><button class="linklike danger">Remove</button></form>
+    </div>
+  <?php endif; ?>
+
   <h2>Change password</h2>
-  <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
   <form method="post" action="/account" class="form">
     <?= csrf_field() ?><input type="hidden" name="action" value="password">
     <label>Current password <input type="password" name="current_password" autocomplete="current-password" required></label>

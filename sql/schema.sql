@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
     username       VARCHAR(50)  NOT NULL UNIQUE,
     display_name   VARCHAR(100) NOT NULL,
     password_hash  VARCHAR(255) NOT NULL,
-    api_key_hash         CHAR(64)    NULL,      -- sha256 of the key; key itself is never stored
+    api_key_hash         CHAR(64)    NULL,      -- legacy single key (moved to api_keys); unused
     api_key_prefix       VARCHAR(16) NULL,      -- first chars, for display ("tfi_1a2b3c4d…")
     api_key_created_at   DATETIME    NULL,
     api_key_last_used_at DATETIME    NULL,
@@ -198,4 +198,68 @@ CREATE TABLE IF NOT EXISTS public_api_hits (
     hits    INT UNSIGNED NOT NULL DEFAULT 1,
     PRIMARY KEY (ip, minute),
     KEY idx_minute (minute)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- API keys: several per user, one per tool. (users.api_key_* columns are from before this; unused.)
+CREATE TABLE IF NOT EXISTS api_keys (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT UNSIGNED NOT NULL,
+    name          VARCHAR(100) NOT NULL,
+    key_hash      CHAR(64)     NOT NULL,              -- sha256 of the key; the key itself is never stored
+    key_prefix    VARCHAR(16)  NOT NULL,              -- first characters, for display ("tfi_1a2b3c4d…")
+    created_via   ENUM('account','connect') NOT NULL DEFAULT 'account',
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at  DATETIME     NULL,
+    UNIQUE KEY uq_key_hash (key_hash),
+    KEY idx_user (user_id),
+    CONSTRAINT fk_apikey_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Connect flow: a tool asks for a code, the user approves it on the site, the tool gets its own key.
+CREATE TABLE IF NOT EXISTS api_connect_requests (
+    id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    device_code_hash  CHAR(64)     NOT NULL,          -- sha256 of the secret the tool polls with
+    user_code         CHAR(9)      NOT NULL,          -- what the person types, e.g. "BCDF-GHJK"
+    client_name       VARCHAR(100) NOT NULL,
+    ip                VARCHAR(45)  NOT NULL,
+    status            ENUM('pending','approved','denied','used') NOT NULL DEFAULT 'pending',
+    user_id           INT UNSIGNED NULL,              -- who approved or denied it
+    created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at        DATETIME     NOT NULL,
+    last_poll_at      DATETIME     NULL,
+    UNIQUE KEY uq_device (device_code_hash),
+    UNIQUE KEY uq_user_code (user_code),
+    KEY idx_expires (expires_at),
+    CONSTRAINT fk_connect_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Webhooks: new messages to a user are POSTed to their URL, signed with their secret.
+CREATE TABLE IF NOT EXISTS webhooks (
+    user_id          INT UNSIGNED NOT NULL PRIMARY KEY,
+    url              VARCHAR(500) NOT NULL,
+    secret           VARCHAR(80)  NOT NULL,           -- signs deliveries (HMAC-SHA256); shown to the user
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    failures         INT UNSIGNED NOT NULL DEFAULT 0, -- consecutive failed attempts
+    disabled_at      DATETIME     NULL,               -- turned off after too many failures
+    last_attempt_at  DATETIME     NULL,
+    last_status      SMALLINT     NULL,               -- HTTP status of the last attempt (0 = no response)
+    last_error       VARCHAR(255) NULL,
+    CONSTRAINT fk_webhook_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id          INT UNSIGNED NOT NULL,
+    event            VARCHAR(40)  NOT NULL,
+    payload          MEDIUMTEXT   NOT NULL,
+    status           ENUM('pending','delivered','failed') NOT NULL DEFAULT 'pending',
+    attempts         TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    next_attempt_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_status      SMALLINT     NULL,
+    last_error       VARCHAR(255) NULL,
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    delivered_at     DATETIME     NULL,
+    KEY idx_due (status, next_attempt_at),
+    KEY idx_user (user_id, id),
+    CONSTRAINT fk_whdel_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -24,6 +24,34 @@ function send_message(?int $to, string $kind, string $subject, string $body, ?in
     $note = $note !== null ? trim($note) : null;
     db()->prepare('INSERT INTO user_messages (user_id, sender_id, fix_id, kind, subject, body, note) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$to, $from, $fixId, $kind, substr($subject, 0, 200), $body, $note === '' ? null : $note]);
+    webhook_message_created($to, (int)db()->lastInsertId()); // push it to the user's webhook, if they have one
+}
+
+/** One message with the joined fields message_out() needs, or null. */
+function user_message_by_id(int $id): ?array
+{
+    $st = db()->prepare('SELECT m.*, s.display_name AS sender_name, f.slug AS fix_slug, f.status AS fix_status, f.title AS fix_title
+        FROM user_messages m LEFT JOIN users s ON s.id = m.sender_id LEFT JOIN fixes f ON f.id = m.fix_id WHERE m.id = ?');
+    $st->execute([$id]);
+    return $st->fetch() ?: null;
+}
+
+/** A message as the API and webhooks show it. */
+function message_out(array $m): array
+{
+    return [
+        'id' => (int)$m['id'],
+        'kind' => $m['kind'],
+        'subject' => $m['subject'],
+        'body' => $m['body'],
+        'note' => $m['note'],
+        'from' => $m['sender_id'] ? 'Admin (' . ($m['sender_name'] ?? 'former admin') . ')' : config('site_name'),
+        'fix_id' => $m['fix_id'] ? (int)$m['fix_id'] : null,
+        'fix_url' => $m['fix_id'] && $m['fix_slug'] ? url(fix_url(['id' => $m['fix_id'], 'slug' => $m['fix_slug']])) : null,
+        'fix_status' => $m['fix_status'],
+        'read' => $m['read_at'] !== null,
+        'created_at' => iso_date($m['created_at']),
+    ];
 }
 
 function unread_message_count(int $userId): int

@@ -18,6 +18,8 @@ require APP_DIR . '/messages.php';
 require APP_DIR . '/reports.php';
 require APP_DIR . '/codeblocks.php';
 require APP_DIR . '/ai_import.php';
+require APP_DIR . '/webhooks.php';
+require APP_DIR . '/connect.php';
 
 if (PHP_SAPI !== 'cli') {
     $https = request_is_https();

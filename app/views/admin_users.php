@@ -17,11 +17,11 @@
       <td><?= (int)$u['fix_count'] ?></td>
       <td><?= e($u['last_login_at'] ? fmt_date($u['last_login_at']) : 'never') ?></td>
       <td>
-        <?php if ($u['api_key_prefix']): ?>
-          <code><?= e($u['api_key_prefix']) ?>…</code><br><small class="muted">used <?= e($u['api_key_last_used_at'] ? fmt_date($u['api_key_last_used_at']) : 'never') ?></small>
-          <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Revoke <?= e($u['username']) ?>’s API key?">
+        <?php if ($u['key_count'] > 0): ?>
+          <?= (int)$u['key_count'] ?> key<?= $u['key_count'] == 1 ? '' : 's' ?><br><small class="muted">used <?= e($u['key_last_used'] ? fmt_date($u['key_last_used']) : 'never') ?></small>
+          <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Revoke all of <?= e($u['username']) ?>’s API keys?">
             <?= csrf_field() ?><input type="hidden" name="action" value="revoke_key"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-            <button class="linklike danger">Revoke</button>
+            <button class="linklike danger">Revoke all</button>
           </form>
         <?php else: ?><span class="muted">none</span><?php endif; ?>
       </td>

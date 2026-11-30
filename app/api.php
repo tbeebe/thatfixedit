@@ -93,6 +93,7 @@ function api_me(): never
         'is_admin' => (bool)$u['is_admin'],
         'default_status' => $u['api_default_status'],
         'unread_messages' => unread_message_count((int)$u['id']),
+        'key' => ['name' => $u['key_name'], 'prefix' => $u['key_prefix']],
     ]);
 }
 
@@ -108,19 +109,7 @@ function api_messages(): never
     $rows = user_messages((int)$u['id'], $limit, ($_GET['unread'] ?? '') === '1', max(0, (int)($_GET['since_id'] ?? 0)));
     json_out([
         'unread' => unread_message_count((int)$u['id']),
-        'messages' => array_map(fn($m) => [
-            'id' => (int)$m['id'],
-            'kind' => $m['kind'],
-            'subject' => $m['subject'],
-            'body' => $m['body'],
-            'note' => $m['note'],
-            'from' => $m['sender_id'] ? 'Admin (' . ($m['sender_name'] ?? 'former admin') . ')' : config('site_name'),
-            'fix_id' => $m['fix_id'] ? (int)$m['fix_id'] : null,
-            'fix_url' => $m['fix_id'] && $m['fix_slug'] ? url(fix_url(['id' => $m['fix_id'], 'slug' => $m['fix_slug']])) : null,
-            'fix_status' => $m['fix_status'],
-            'read' => $m['read_at'] !== null,
-            'created_at' => iso_date($m['created_at']),
-        ], $rows),
+        'messages' => array_map('message_out', $rows),
     ]);
 }
 
