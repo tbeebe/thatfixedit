@@ -17,6 +17,19 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <?php if (!$done['resolved']): ?><br><strong>The document doesn't show a confirmed fix.</strong> Only share it if you know what solved it.<?php endif; ?>
     <?php if ($done['note'] !== ''): ?><br>Claude's note: <?= e($done['note']) ?><?php endif; ?>
   </div>
+  <?php $chk = $done['check'] ?? []; ?>
+  <?php if (!empty($chk['links']) || !empty($chk['code'])): ?>
+  <div class="alert alert-warn">
+    <strong>Check these carefully: they're in the draft but not in your document.</strong>
+    They may be harmless rewording, but text hidden in an email can try to get links or commands added. Remove anything you don't recognise.
+    <ul>
+      <?php foreach ($chk['links'] ?? [] as $l): ?><li>Link: <code><?= e($l) ?></code></li><?php endforeach; ?>
+      <?php foreach ($chk['code'] ?? [] as $c): ?><li>Code: <code><?= e($c) ?></code></li><?php endforeach; ?>
+    </ul>
+  </div>
+  <?php elseif (!empty($chk['pdf'])): ?>
+  <div class="alert alert-warn">Links and commands in a PDF can't be checked automatically: compare them with the original before saving.</div>
+  <?php endif; ?>
 <?php endif; ?>
 
 <?php if ($aiPanel): ?>
