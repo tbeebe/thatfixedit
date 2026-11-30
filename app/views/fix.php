@@ -37,6 +37,7 @@ $human = is_human_written($fix['ai_used']); ?>
       <?php if ($isScript): ?><span class="badge badge-script">Script</span><?php elseif ($isArticle): ?><span class="badge badge-article">Article</span><?php endif; ?>
       <?php if ($human): ?><span class="ai-used human">Written by a person</span>
       <?php elseif (!empty($fix['ai_used'])): ?><span class="ai-used"><?= $isScript || $isArticle ? 'Written with' : 'Solved with' ?> <?= e($fix['ai_used']) ?></span><?php endif; ?>
+      <?php if (show_info() && !empty($fix['internal_name'])): ?><span class="internal-name">Internal: <?= e($fix['internal_name']) ?></span><?php endif; ?>
       <span>Shared by <?= e($fix['author'] ?? 'Former contributor') ?></span>
       <?php if ($fix['published_at']): ?><span><time datetime="<?= e(iso_date($fix['published_at'])) ?>"><?= e(fmt_date($fix['published_at'])) ?></time></span><?php endif; ?>
       <?php if ($fix['published_at'] && strtotime($fix['updated_at']) - strtotime($fix['published_at']) > 86400): ?>

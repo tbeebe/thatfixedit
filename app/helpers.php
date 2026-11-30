@@ -13,7 +13,8 @@ function config(string $key, mixed $default = null): mixed
  */
 function show_info(): bool
 {
-    return config('show_info', false) === true;
+    $v = config('show_info', false);
+    return $v === true || (is_string($v) && strtolower(trim($v)) === 'true');
 }
 
 /** True on a staging/test install (config 'environment' => 'test'). */

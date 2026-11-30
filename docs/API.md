@@ -295,6 +295,7 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 | `kind` | `"chat"` \| `"script"` \| `"article"` | no | Default `"chat"`. `"script"` makes a [script entry](#script-entries): a script plus a description, with no conversation required. `"article"` makes an [article entry](#article-entries): a write-up with a short summary. Sending a `script` object implies `"script"`, and an `article` string implies `"article"`. |
 | `script` | object | for scripts | `{"code": "...", "filename": "rotate_logs.sh", "language": "bash"}`. See [Script entries](#script-entries). |
 | `article` | string | for articles | The article, as Markdown. See [Article entries](#article-entries). |
+| `internal_name` | string | no | Only on internal copies of the site (installs with `show_info` turned on); ignored elsewhere. A label such as the customer, project or ticket, max 200 characters. Returned by `GET` on those installs only. |
 | `source_ref` | string | no (scripts only) | Your stable ID for the source file, max 255 characters, e.g. `"ops-scripts:backup/rotate_logs.sh"`. Sending the same `source_ref` again updates that entry instead of creating a duplicate. |
 
 Unknown fields are ignored.

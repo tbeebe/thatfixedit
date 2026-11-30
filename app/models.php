@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.summary, f.ai_used, f.kind, f.script_lang, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.internal_name, f.summary, f.ai_used, f.kind, f.script_lang, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
 
 function fix_url(array $f): string
 {
@@ -213,7 +213,11 @@ function save_fix(?int $id, int $userId, array $data): int
         $kind = in_array($data['kind'] ?? 'chat', FIX_KINDS, true) ? $data['kind'] : 'chat';
         $script = $kind === 'script' ? $data['script'] : ['code' => null, 'lang' => null, 'name' => null];
         $article = $kind === 'article' ? (string)$data['article'] : null;
-        $bodyText = implode("\n\n", array_filter([$script['code'], $article, ...array_column($data['messages'], 'content')], fn($t) => $t !== null && $t !== ''));
+        // Internal name: only stored when the form/API sent it (internal copies), so an edit on a site with
+        // show_info off never erases it. Searchable only on internal copies.
+        $hasInternal = array_key_exists('internal_name', $data);
+        $internal = $hasInternal && trim((string)$data['internal_name']) !== '' ? (string)$data['internal_name'] : null;
+        $bodyText = implode("\n\n", array_filter([show_info() ? $internal : null, $script['code'], $article, ...array_column($data['messages'], 'content')], fn($t) => $t !== null && $t !== ''));
         $slug = slugify($data['title']);
         $publish = $data['status'] === 'published';
         $cols = [$slug, $data['title'], $data['summary'], $data['ai_used'] ?? null, $kind,
@@ -221,15 +225,15 @@ function save_fix(?int $id, int $userId, array $data): int
 
         if ($id === null) {
             $st = $pdo->prepare('INSERT INTO fixes (slug, title, summary, ai_used,  kind, script_lang, script_name, script_code,
-                article_body, body_text, status, user_id, source_ref, source_hash, published_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
-            $st->execute([...$cols, $userId, $data['source_ref'] ?? null, $data['source_hash'] ?? null]);
+                article_body, body_text, status, user_id, source_ref, source_hash, internal_name, published_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($publish ? 'NOW()' : 'NULL') . ')');
+            $st->execute([...$cols, $userId, $data['source_ref'] ?? null, $data['source_hash'] ?? null, $internal]);
             $id = (int)$pdo->lastInsertId();
         } else {
             $st = $pdo->prepare('UPDATE fixes SET slug = ?, title = ?, summary = ?, ai_used = ?, kind = ?, script_lang = ?, script_name = ?,
-                script_code = ?, article_body = ?, body_text = ?, status = ?,
+                script_code = ?, article_body = ?, body_text = ?, status = ?,' . ($hasInternal ? ' internal_name = ?,' : '') . '
                 published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?');
-            $st->execute([...$cols, $id]);
+            $st->execute([...$cols, ...($hasInternal ? [$internal] : []), $id]);
             $pdo->prepare('DELETE FROM messages WHERE fix_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM fix_tags WHERE fix_id = ?')->execute([$id]);
         }

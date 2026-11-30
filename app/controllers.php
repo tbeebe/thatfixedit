@@ -272,7 +272,7 @@ function do_logout(): never
 
 function empty_fix_form(): array
 {
-    return [
+    return (show_info() ? ['internal_name' => ''] : []) + [
         'title' => '', 'summary' => '', 'tags' => '', 'ai_used' => null, 'status' => 'published',
         'kind' => 'chat', 'script' => ['code' => '', 'lang' => '', 'name' => ''], 'article' => '',
         'messages' => [['role' => 'user', 'content' => ''], ['role' => 'assistant', 'content' => '']],
@@ -283,7 +283,7 @@ function empty_fix_form(): array
 function fix_form_data(array $fix): array
 {
     $tags = tags_for([$fix['id']])[$fix['id']] ?? [];
-    return [
+    return (show_info() ? ['internal_name' => (string)($fix['internal_name'] ?? '')] : []) + [
         'title' => $fix['title'],
         'summary' => $fix['summary'],
         'tags' => implode(', ', array_column($tags, 'name')),
@@ -334,6 +334,9 @@ function read_fix_form(): array
             'content' => $content,
         ];
     }
+    if (show_info()) {
+        $data['internal_name'] = trim(preg_replace('/\s+/u', ' ', (string)($_POST['internal_name'] ?? '')) ?? '');
+    }
     $data = clean_fix_data($data);
     return [$data, validate_fix_data($data)];
 }
@@ -353,7 +356,7 @@ function clean_fix_text(string $s): string
 
 function clean_fix_data(array $data): array
 {
-    foreach (['title', 'summary', 'tags', 'ai_used'] as $k) {
+    foreach (['title', 'summary', 'tags', 'ai_used', 'internal_name'] as $k) {
         if (isset($data[$k]) && is_string($data[$k])) {
             $data[$k] = clean_fix_text($data[$k]);
         }
@@ -384,6 +387,9 @@ function validate_fix_data(array $data): array
         $errors[] = 'Give it a title — ideally the question as someone would search for it.';
     } elseif (char_len($data['title']) > 200) {
         $errors[] = 'Title is too long (200 characters max).';
+    }
+    if (char_len((string)($data['internal_name'] ?? '')) > 200) {
+        $errors[] = 'Internal name is too long (200 characters max).';
     }
     if (char_len((string)($data['ai_used'] ?? '')) > 60) {
         $errors[] = '"AI used" is too long (60 characters max).';

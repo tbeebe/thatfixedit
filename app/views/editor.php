@@ -85,6 +85,12 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
            placeholder="How do I change the driver used by an AIX 7.2 print queue?">
   </label>
 
+  <?php if (show_info()): ?>
+  <label>Internal name <small>— optional: customer, project or ticket, e.g. “Acme Corp – payroll migration (case 48213)”. Internal copy only.</small>
+    <input name="internal_name" value="<?= e($form['internal_name'] ?? '') ?>" maxlength="200" autocomplete="off">
+  </label>
+  <?php endif; ?>
+
   <label><span data-kind="chat">The fix <small>— a short summary of what actually worked (Markdown supported)</small></span><span data-kind="script">Description <small>— what the script does, when to use it, how to run it (Markdown supported)</small></span><span data-kind="article">In short <small>— a few sentences on what the article covers or solves; shown first and in search results (Markdown supported)</small></span>
     <textarea name="summary" rows="7" required placeholder="Use chvirprt to change the attachment type, then restart the queue:&#10;&#10;```&#10;chvirprt -q myqueue -d myqueue_dev -a ...&#10;```"><?= e($form['summary']) ?></textarea>
   </label>

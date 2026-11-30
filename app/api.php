@@ -224,6 +224,9 @@ function api_fix_fields(array $in, array $base): array
     } elseif (is_string($in['article'] ?? null)) {
         $data['kind'] = 'article'; // and an article, an article entry
     }
+    if (show_info() && array_key_exists('internal_name', $in)) {
+        $data['internal_name'] = trim(preg_replace('/\s+/u', ' ', is_scalar($in['internal_name']) ? (string)$in['internal_name'] : '') ?? '');
+    }
     if (array_key_exists('article', $in)) {
         $data['article'] = trim(str_replace("\r\n", "\n", is_scalar($in['article']) ? (string)$in['article'] : ''));
     }
@@ -251,7 +254,8 @@ function api_fix_version(array $fix, ?array $form = null): string
     sort($tags);
     return substr(sha1(json_encode([$form['title'], $form['summary'], $tags, $form['ai_used'], $form['kind'],
         $form['kind'] === 'script' ? $form['script'] : null, $form['messages'], $fix['status'], $fix['moderation'],
-        ...($form['kind'] === 'article' ? [$form['article']] : [])])), 0, 16);
+        ...($form['kind'] === 'article' ? [$form['article']] : []),
+        ...(array_key_exists('internal_name', $form) ? [$form['internal_name']] : [])])), 0, 16);
 }
 
 /** The API's view of a fix. $full adds the content (summary, messages, script) and its version. */
@@ -265,6 +269,7 @@ function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = nul
         'status' => $fix['status'],
         'kind' => $fix['kind'],
         'ai_used' => $fix['ai_used'],
+        ...(show_info() ? ['internal_name' => ($fix['internal_name'] ?? null) ?: null] : []),
         'tags' => array_column($tags, 'name'),
         'held_for_review' => $fix['moderation'] === 'held',
         'source_ref' => $fix['source_ref'] ?? null,
@@ -456,7 +461,8 @@ function api_update_fix(string $id): never
         && $tagSet($a['tags']) === $tagSet($b['tags']) && $a['ai_used'] === $b['ai_used']
         && $a['kind'] === $b['kind'] && $a['messages'] == $b['messages']
         && ($a['kind'] !== 'script' || $a['script'] == $b['script'])
-        && ($a['kind'] !== 'article' || $a['article'] === $b['article']);
+        && ($a['kind'] !== 'article' || $a['article'] === $b['article'])
+        && ($a['internal_name'] ?? null) === ($b['internal_name'] ?? null);
     $contentSame = $same($data, clean_fix_data($before));
     if ($contentSame && ($requested === null || $requested === $fix['status'])) {
         json_out(['action' => 'unchanged', 'message' => 'Nothing to change.', 'draft_reason' => null, 'warnings' => [],

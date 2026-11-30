@@ -347,6 +347,7 @@ mark.flag-hit { background: #ffd54f; color: #000; padding: 0 3px; border-radius:
 .badge-article { background: #f4efe6; border-color: #c9b48a; color: #6b4f1d; }
 @media (prefers-color-scheme: dark) { .badge-article { background: #2c2518; border-color: #7a6538; color: #e3cf9f; } }
 .article-body { margin-top: 1.5em; }
+.internal-name { font-weight: 600; color: var(--accent); }
 .code-file { text-transform: none; letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 500; }
 
 /* Document import (Claude) */

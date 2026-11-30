@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS fixes (
     user_id       INT UNSIGNED NULL,
     slug          VARCHAR(100) NOT NULL,
     title         VARCHAR(200) NOT NULL,
+    internal_name VARCHAR(200) NULL,               -- internal copies only (show_info): customer / project / ticket
     summary       TEXT         NOT NULL,           -- "The Fix" (markdown)
     ai_used       VARCHAR(60)  NULL,               -- AI tool used, per fix ("Claude", "ChatGPT"...); "Human-written"; NULL = unspecified
     kind          ENUM('chat','script','article') NOT NULL DEFAULT 'chat',  -- script = script + description; article = write-up; neither needs a conversation

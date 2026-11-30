@@ -215,6 +215,9 @@ function mod_excerpt(string $s, int $pos, int $len, int $ctx = 80): array
 function mod_scan_fix(array $data): array
 {
     $fields = ['Title' => $data['title'] ?? '', 'The fix (summary)' => $data['summary'] ?? '', 'Tags' => $data['tags'] ?? ''];
+    if (($data['internal_name'] ?? '') !== '') {
+        $fields['Internal name'] = $data['internal_name'];
+    }
     if (($data['kind'] ?? 'chat') === 'script') {
         $fields['Script'] = $data['script']['code'] ?? '';
     }

@@ -378,6 +378,9 @@ function ai_import_system_prompt(): string
 {
     $site = (string)config('site_name');
     $privacy = show_info() ? ai_import_privacy_internal() : ai_import_privacy_public();
+    $internalField = show_info()
+        ? "- internal_name: a short internal label naming the customer or client and the project, with a ticket or case number if there is one (e.g. \"Acme Corp – payroll migration (case 48213)\"). Empty if the document doesn't say.\n"
+        : '';
     return <<<PROMPT
 You convert documents into entries for {$site}, a public library of technical fixes and write-ups. There are two kinds of entry:
 - "conversation": a back-and-forth that solved a problem (an email thread, a support ticket, a chat with people or with an AI). It has a title, a short summary of the fix, tags, and the conversation as a series of turns.
@@ -410,7 +413,7 @@ Fields
 - ai_used: "Human-written" if people solved it or a person wrote the article. If the document is a transcript of a chat with an AI assistant, that assistant's name (e.g. "ChatGPT", "Claude"). Empty if unclear.
 - resolved: true if the document shows the problem was fixed. Always true for an article.
 - usable: false only if the document isn't technical at all; explain why in note.
-- note: one or two sentences for the person who will review the draft: anything you were unsure about, or removed, that they should check. Empty if there's nothing.
+{$internalField}- note: one or two sentences for the person who will review the draft: anything you were unsure about, or removed, that they should check. Empty if there's nothing.
 PROMPT;
 }
 
@@ -440,7 +443,7 @@ RULES;
 
 function ai_import_schema(): array
 {
-    return [
+    $schema = [
         'type' => 'object',
         'properties' => [
             'kind' => ['type' => 'string', 'enum' => ['conversation', 'article']],
@@ -465,6 +468,11 @@ function ai_import_schema(): array
         'required' => ['kind', 'title', 'summary', 'tags', 'ai_used', 'messages', 'article', 'resolved', 'usable', 'note'],
         'additionalProperties' => false,
     ];
+    if (show_info()) { // internal copies: Claude also suggests an internal name
+        $schema['properties']['internal_name'] = ['type' => 'string'];
+        $schema['required'][] = 'internal_name';
+    }
+    return $schema;
 }
 
 /**
@@ -666,6 +674,9 @@ function ai_import_form(array $r): array
     $ai = char_cut(trim((string)($r['ai_used'] ?? '')), 60);
     $form['ai_used'] = $ai === '' ? null : normalize_ai_used($ai);
     $form['status'] = 'draft';
+    if (show_info()) {
+        $form['internal_name'] = char_cut(trim((string)($r['internal_name'] ?? '')), 200);
+    }
     $msgs = [];
     foreach ((array)($r['messages'] ?? []) as $m) {
         $content = trim((string)($m['content'] ?? ''));
