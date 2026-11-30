@@ -442,7 +442,7 @@ function editor(array $form, array $errors, array $warnings, ?array $fix, array 
     render('editor', compact('form', 'errors', 'warnings', 'fix', 'aiPanel', 'import'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
-        'scripts' => ['/assets/editor.js?v=3'],
+        'scripts' => ['/assets/editor.js?v=4'],
     ]);
 }
 

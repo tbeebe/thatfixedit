@@ -40,7 +40,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
   <p class="muted">Upload or paste an email thread, support ticket, chat transcript, notes or an article you wrote, and Claude will turn it
     into a draft below: title, summary, tags, and the conversation (with names, addresses and other personal details replaced) or the article. Nothing is saved until you
     review it and click Save. The document is sent to Anthropic to be converted.</p>
-  <form method="post" action="/submit/import" enctype="multipart/form-data" class="form">
+  <form method="post" action="/submit/import" enctype="multipart/form-data" class="form" id="ai-import-form">
     <?= csrf_field() ?>
     <label>File <small>— .eml, .pdf, .docx, .txt, .md or .html, up to <?= e($aiPanel['max_mb']) ?> MB. Outlook: save the email as .eml or print it to PDF.</small>
       <input type="file" name="doc" accept=".eml,.pdf,.docx,.txt,.text,.md,.log,.html,.htm">

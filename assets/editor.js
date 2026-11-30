@@ -50,9 +50,26 @@
 
   // Warn before leaving with unsaved changes
   var form = document.getElementById('fix-form'), dirty = false;
-  form.addEventListener('input', function () { dirty = true; });
+  // Picking the entry type isn't a change worth warning about; typing is.
+  form.addEventListener('input', function (ev) { if (ev.target.name !== 'kind') dirty = true; });
   form.addEventListener('submit', function () { dirty = false; });
   window.addEventListener('beforeunload', function (ev) { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+
+  // The document-import form replaces the editor's contents: ask in plain words if something was typed,
+  // instead of the browser's generic "leave page?" prompt.
+  var importForm = document.getElementById('ai-import-form');
+  if (importForm) {
+    importForm.addEventListener('submit', function (ev) {
+      var typed = Array.prototype.some.call(form.querySelectorAll('input[type="text"], input:not([type]), textarea'), function (el) {
+        return el.name !== 'ai_used' && el.value.trim() !== '';
+      });
+      if (dirty && typed && !window.confirm('Converting this document will replace what you\'ve entered in the form below. Continue?')) {
+        ev.preventDefault();
+        return;
+      }
+      dirty = false;
+    });
+  }
 })();
 
 // Conversation / script / article: show the fields and labels that apply (data-kind="chat script" = either)
