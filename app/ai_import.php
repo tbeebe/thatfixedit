@@ -558,11 +558,24 @@ function ai_import_is_placeholder(string $token): bool
     return (bool)preg_match('~example|\.test\b|\.invalid\b|\.localhost\b|\b(?:192\.0\.2|198\.51\.100|203\.0\.113)\.|\*{4,}~i', $token);
 }
 
-/** Words of a text for comparison: lower-case, surrounding quotes and punctuation removed. */
+/**
+ * Text normalised for comparison: lower-case, with typographic quotes, dashes and ellipses made plain.
+ * Blogs and word processors "smarten" code (WordPress turns ' into ’ and -- into –), and Claude is told
+ * to undo that, so those differences mustn't count as new content.
+ */
+function ai_import_normalize(string $s): string
+{
+    $s = strtr($s, ['‘' => "'", '’' => "'", '‚' => "'", '′' => "'", '“' => '"', '”' => '"', '„' => '"', '″' => '"',
+        '–' => '-', '—' => '-', '―' => '-', '−' => '-', '…' => '...', "\u{00A0}" => ' ', "\u{202F}" => ' ']);
+    $s = preg_replace('/-{2,}/', '-', $s) ?? $s;
+    return function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
+}
+
+/** Words of a text for comparison (normalised), with surrounding quotes and punctuation removed. */
 function ai_import_tokens(string $s): array
 {
     $out = [];
-    foreach (preg_split('/\s+/u', strtolower($s)) ?: [] as $t) {
+    foreach (preg_split('/\s+/u', ai_import_normalize($s)) ?: [] as $t) {
         $t = trim($t, "\"'`,;:()[]{}<>.!?");
         if ($t !== '') {
             $out[] = $t;
@@ -582,7 +595,7 @@ function ai_import_unsourced(array $result, string $source): array
     foreach ((array)($result['messages'] ?? []) as $m) {
         $draft .= "\n" . (string)($m['content'] ?? '');
     }
-    $src = strtolower($source);
+    $src = ai_import_normalize($source);
     $srcTokens = array_flip(ai_import_tokens($source));
 
     $links = [];
@@ -594,7 +607,7 @@ function ai_import_unsourced(array $result, string $source): array
         if ($host === '' || ai_import_is_placeholder($host)) {
             continue;
         }
-        $bare = strtolower(rtrim((string)preg_replace('~^https?://|[?#].*$~i', '', $url), '/'));
+        $bare = ai_import_normalize(rtrim((string)preg_replace('~^https?://|[?#].*$~i', '', $url), '/'));
         if (!str_contains($src, $bare)) {
             $links[] = $url;
         }
