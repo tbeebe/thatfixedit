@@ -71,7 +71,7 @@
       var span = document.createElement('span');
       span.textContent = n;
       var input = document.createElement('input');
-      input.className = 'ph-input'; input.name = n; input.value = values[n]; input.spellcheck = false;
+      input.type = 'text'; input.className = 'ph-input'; input.name = n; input.value = values[n]; input.spellcheck = false;
       input.autocomplete = 'off'; input.placeholder = n;
       input.addEventListener('input', function () { values[n] = input.value.trim(); save(n, values[n]); render(); });
       label.appendChild(span); label.appendChild(input);

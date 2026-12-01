@@ -425,12 +425,14 @@ td.num { text-align: right; white-space: nowrap; }
 .similar-fixes ul { margin: 4px 0 0; padding-left: 1.2em; }
 
 /* Fill-in placeholders */
-.ph-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 -4px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); font-size: .88rem; }
-.ph-title { font-weight: 600; }
-.ph-panel label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-weight: 400; }
-.ph-panel label span { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
-.ph-input { width: 12em; padding: 3px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
-.ph-note { color: var(--muted); font-size: .8rem; flex-basis: 100%; }
+/* A grid of name-over-box fields; the selectors are specific enough to beat the general input rule above. */
+.ph-panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px 16px; margin: 10px 0 -4px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); }
+.ph-panel .ph-title { grid-column: 1 / -1; font-weight: 600; font-size: .95rem; }
+.ph-panel label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-weight: 400; min-width: 0; }
+.ph-panel label span { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; color: var(--muted); }
+.ph-panel input.ph-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 10px; font: 400 .95rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: normal; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.ph-panel input.ph-input:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: transparent; }
+.ph-panel .ph-note { grid-column: 1 / -1; color: var(--muted); font-size: .82rem; }
 
 /* Admin */
 .admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 12px; }
