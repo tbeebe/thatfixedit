@@ -1,4 +1,4 @@
-<?php /** @var ?string $error @var array $apiKeys @var ?string $newKey @var string $apiDefaultStatus @var ?array $webhook @var ?string $newWebhookSecret */ $u = current_user(); ?>
+<?php /** @var array $details @var ?string $error @var array $apiKeys @var ?string $newKey @var string $apiDefaultStatus @var ?array $webhook @var ?string $newWebhookSecret */ $u = current_user(); ?>
 <section class="card narrow-card wide-card">
   <h1>Account</h1>
   <p class="muted">Logged in as <strong><?= e($u['username']) ?></strong> (shown publicly as “<?= e($u['display_name']) ?>”).</p>
@@ -127,6 +127,16 @@
       <form method="post" action="/account" class="inline js-confirm" data-confirm="Remove the webhook?"><?= csrf_field() ?><input type="hidden" name="action" value="webhook_delete"><button class="linklike danger">Remove</button></form>
     </div>
   <?php endif; ?>
+
+  <h2 id="details">Your details</h2>
+  <form method="post" action="/account" class="form">
+    <?= csrf_field() ?><input type="hidden" name="action" value="details">
+    <label>Name <small>— shown on the fixes you share</small>
+      <input name="display_name" value="<?= e($details['display_name'] ?? '') ?>" maxlength="100" autocomplete="name" required></label>
+    <label>Email <small>— optional; only admins can see it</small>
+      <input type="email" name="email" value="<?= e($details['email'] ?? '') ?>" maxlength="254" autocomplete="email"></label>
+    <button class="btn btn-small">Save details</button>
+  </form>
 
   <h2>Change password</h2>
   <form method="post" action="/account" class="form">

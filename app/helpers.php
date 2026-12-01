@@ -42,6 +42,32 @@ function content_license(): ?array
     return is_array($l) && !empty($l['name']) ? ['name' => (string)$l['name'], 'url' => (string)($l['url'] ?? '')] : null;
 }
 
+/** An email address made lower-case; null for empty; false if it isn't a valid address. */
+function normalize_email(string $s): string|null|false
+{
+    $s = strtolower(trim($s));
+    if ($s === '') {
+        return null;
+    }
+    return strlen($s) <= 254 && filter_var($s, FILTER_VALIDATE_EMAIL) ? $s : false;
+}
+
+/** Problem with giving this address to user $uid (null = fine). $uid 0 for a new account. */
+function email_problem(string|null|false $email, int $uid = 0): ?string
+{
+    if ($email === false) {
+        return 'That email address doesn\'t look right.';
+    }
+    if ($email !== null) {
+        $st = db()->prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?');
+        $st->execute([$email, $uid]);
+        if ($st->fetch()) {
+            return 'That email address is already used by another account.';
+        }
+    }
+    return null;
+}
+
 /** True on a staging/test install (config 'environment' => 'test'). */
 function is_test_site(): bool
 {

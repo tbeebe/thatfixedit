@@ -673,8 +673,11 @@ function page_account(?string $error = null): never
     $newSecret = $_SESSION['new_webhook_secret'] ?? null;
     unset($_SESSION['new_api_key'], $_SESSION['new_webhook_secret']);
     header('Cache-Control: no-store');
+    $st = db()->prepare('SELECT display_name, email FROM users WHERE id = ?');
+    $st->execute([$u['id']]);
     render('account', [
         'error'  => $error,
+        'details' => $st->fetch(),
         'apiKeys' => api_keys_for((int)$u['id']),
         'webhook' => webhook_for((int)$u['id']),
         'newWebhookSecret' => $newSecret,
@@ -716,6 +719,30 @@ function do_account(): never
     }
     if (in_array($action, ['webhook_save', 'webhook_delete', 'webhook_rotate', 'webhook_test'], true)) {
         account_webhook_action((int)$u['id'], $action);
+    }
+    if ($action === 'details') {
+        $name = trim(preg_replace('/\s+/u', ' ', clean_text_line((string)($_POST['display_name'] ?? ''))) ?? '');
+        $email = normalize_email((string)($_POST['email'] ?? ''));
+        if ($name === '' || char_len($name) > 100) {
+            page_account('Your name must be 1–100 characters.');
+        }
+        $scan = mod_scan_fix(['title' => $name, 'summary' => '', 'tags' => '', 'messages' => []]);
+        if ($scan['block'] || $scan['review']) {
+            page_account('That name contains a word that isn\'t allowed here.');
+        }
+        if ($p = email_problem($email, (int)$u['id'])) {
+            page_account($p);
+        }
+        $st = db()->prepare('SELECT display_name, email FROM users WHERE id = ?');
+        $st->execute([$u['id']]);
+        $old = $st->fetch();
+        db()->prepare('UPDATE users SET display_name = ?, email = ? WHERE id = ?')->execute([$name, $email, $u['id']]);
+        $what = array_keys(array_filter(['name' => $old['display_name'] !== $name, 'email' => $old['email'] !== $email]));
+        if ($what) {
+            audit('account.details', 'Changed their ' . implode(' and ', $what));
+        }
+        flash($what ? 'Saved.' : 'Nothing changed.');
+        redirect('/account#details');
     }
     if ($action === 'api_prefs') {
         $status = ($_POST['api_default_status'] ?? '') === 'published' ? 'published' : 'draft';
@@ -770,7 +797,7 @@ function page_admin_users(?string $error = null): never
     $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
         (SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id) AS key_count,
         (SELECT MAX(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id) AS key_last_used,
-        u.is_test_account, u.allow_ai_import, u.approved,
+        u.is_test_account, u.allow_ai_import, u.approved, u.email,
         (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.approved, u.username')->fetchAll();
     render('admin_users', ['users' => $users, 'error' => $error, 'choices' => user_choices()], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
@@ -787,6 +814,10 @@ function do_admin_users(): never
         case 'create':
             $username = strtolower(trim((string)($_POST['username'] ?? '')));
             $display = trim((string)($_POST['display_name'] ?? '')) ?: $username;
+            $email = normalize_email((string)($_POST['email'] ?? ''));
+            if ($p = email_problem($email)) {
+                page_admin_users($p);
+            }
             $pass = (string)($_POST['password'] ?? '');
             if (!preg_match('/^[a-z0-9_.-]{3,50}$/', $username)) {
                 page_admin_users('Username must be 3–50 characters: letters, numbers, . _ -');
@@ -799,8 +830,8 @@ function do_admin_users(): never
             if ($st->fetch()) {
                 page_admin_users("Username \"$username\" is taken.");
             }
-            $pdo->prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)')
-                ->execute([$username, substr($display, 0, 100), password_hash($pass, PASSWORD_DEFAULT), !empty($_POST['is_admin']) ? 1 : 0]);
+            $pdo->prepare('INSERT INTO users (username, display_name, email, password_hash, is_admin) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$username, substr($display, 0, 100), $email, password_hash($pass, PASSWORD_DEFAULT), !empty($_POST['is_admin']) ? 1 : 0]);
             audit('user.create', "Created user $username" . (!empty($_POST['is_admin']) ? ' (admin)' : ''), ['target_user_id' => (int)$pdo->lastInsertId()]);
             flash("Created user $username.");
             break;
@@ -813,6 +844,20 @@ function do_admin_users(): never
             $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $uid]);
             audit('user.password_reset', 'Reset the password of ' . admin_username($uid), ['target_user_id' => $uid]);
             flash('Password reset.');
+            break;
+
+        case 'details':
+            $name = trim(preg_replace('/\s+/u', ' ', clean_text_line((string)($_POST['display_name'] ?? ''))) ?? '');
+            $email = normalize_email((string)($_POST['email'] ?? ''));
+            if ($name === '' || char_len($name) > 100) {
+                page_admin_users('The name must be 1–100 characters.');
+            }
+            if ($p = email_problem($email, $uid)) {
+                page_admin_users($p);
+            }
+            $pdo->prepare('UPDATE users SET display_name = ?, email = ? WHERE id = ?')->execute([$name, $email, $uid]);
+            audit('user.details', 'Changed the name/email of ' . admin_username($uid), ['target_user_id' => $uid]);
+            flash('Saved ' . admin_username($uid) . '.');
             break;
 
         case 'approve':

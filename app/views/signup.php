@@ -16,6 +16,8 @@
       <input name="username" value="<?= e($form['username']) ?>" pattern="[a-zA-Z0-9_.\-]{3,50}" maxlength="50" autocomplete="username" required autofocus></label>
     <label>Your name <small>— shown on the fixes you share</small>
       <input name="display_name" value="<?= e($form['display_name']) ?>" maxlength="100" autocomplete="name"></label>
+    <label>Email <small>— optional; only admins can see it<?= signup_mode() === 'approval' ? ', and it helps them recognise you' : '' ?></small>
+      <input type="email" name="email" value="<?= e($form['email'] ?? '') ?>" maxlength="254" autocomplete="email"></label>
     <label>Password <small>— 10 or more characters</small>
       <input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
     <label>Password again <input type="password" name="confirm_password" minlength="10" autocomplete="new-password" required></label>

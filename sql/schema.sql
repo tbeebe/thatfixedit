@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
     id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username       VARCHAR(50)  NOT NULL UNIQUE,
     display_name   VARCHAR(100) NOT NULL,
+    email          VARCHAR(254) NULL,               -- optional, lower-case, never shown publicly
     password_hash  VARCHAR(255) NOT NULL,
     api_key_hash         CHAR(64)    NULL,      -- legacy single key (moved to api_keys); unused
     api_key_prefix       VARCHAR(16) NULL,      -- first chars, for display ("tfi_1a2b3c4d…")
@@ -17,7 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
     approved       TINYINT(1)   NOT NULL DEFAULT 1,   -- 0 = signed up, waiting for an admin to approve
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at  DATETIME     NULL,
-    UNIQUE KEY uq_api_key_hash (api_key_hash)
+    UNIQUE KEY uq_api_key_hash (api_key_hash),
+    UNIQUE KEY uq_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS fixes (

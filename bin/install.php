@@ -38,6 +38,7 @@ if (isset($opts['help'])) {
                                     as root with unix-socket auth, leave the password empty)
     First admin
       --admin-user=alice  --admin-name="Alice"                  password: TFI_ADMIN_PASS
+      --admin-email=alice@example.com                         (optional)
     Other
       --yes                         Don't ask: use options/defaults, fail if something is missing
       --skip-apache-check           Don't look for mod_rewrite
@@ -215,6 +216,7 @@ ok('Database is empty');
 step('4. First admin account');
 $adminUsername = strtolower($get('admin-user', 'Admin username', '', fn($v) => preg_match('/^[a-z0-9_.-]{3,50}$/i', $v) ? null : '3-50 characters: letters, digits, . _ -'));
 $adminDisplay = $get('admin-name', 'Display name (shown as the author of their fixes)', $adminUsername, fn($v) => $v === '' ? 'Required.' : null);
+$adminEmail = strtolower($get('admin-email', 'Admin email (optional, not shown publicly)', '', fn($v) => $v === '' || filter_var($v, FILTER_VALIDATE_EMAIL) ? null : 'That doesn\'t look like an email address.'));
 $adminPassword = $secret('TFI_ADMIN_PASS', 'Admin password (10+ characters)', true, 10);
 
 if (!$auto) {
@@ -222,7 +224,7 @@ if (!$auto) {
     out("    Site      $name  $url  ($env)");
     out("    Proxies   " . ($proxies ? implode(', ', $proxies) : 'none'));
     out("    Database  {$db['name']} as {$db['user']} via " . ($db['socket'] !== '' ? $db['socket'] : $db['host']));
-    out("    Admin     $adminUsername ($adminDisplay)");
+    out("    Admin     $adminUsername ($adminDisplay)" . ($adminEmail !== '' ? " <$adminEmail>" : ''));
     if (!confirm('Go ahead?', true)) {
         fail('Cancelled. Nothing was changed' . ($createdDb ? ' (apart from creating the database and user)' : '') . '.', 0);
     }
@@ -238,8 +240,8 @@ try {
         record_migration($pdo, $f, $path, 'install'); // schema.sql already includes every migration
     }
     ok('Marked ' . count(migration_files()) . ' migrations as applied (the schema already includes them)');
-    $pdo->prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)')
-        ->execute([$adminUsername, $adminDisplay, password_hash($adminPassword, PASSWORD_DEFAULT)]);
+    $pdo->prepare('INSERT INTO users (username, display_name, email, password_hash, is_admin) VALUES (?, ?, ?, ?, 1)')
+        ->execute([$adminUsername, $adminDisplay, $adminEmail !== '' ? $adminEmail : null, password_hash($adminPassword, PASSWORD_DEFAULT)]);
     ok("Created admin account '$adminUsername'");
 } catch (Throwable $e) {
     fail($e->getMessage() . "\n\nThe database may be partly set up. Empty it (drop its tables) before running this again.");

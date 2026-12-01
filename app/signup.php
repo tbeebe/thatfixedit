@@ -57,7 +57,7 @@ function page_signup(array $vars = []): never
         redirect('/');
     }
     csrf_token();
-    render('signup', $vars + ['errors' => [], 'form' => ['username' => '', 'display_name' => ''], 'next' => safe_next($_GET['next'] ?? null)],
+    render('signup', $vars + ['errors' => [], 'form' => ['username' => '', 'display_name' => '', 'email' => ''], 'next' => safe_next($_GET['next'] ?? null)],
         ['title' => 'Create an account', 'robots' => 'noindex']);
 }
 
@@ -75,7 +75,9 @@ function do_signup(): never
     $form = [
         'username' => strtolower(trim((string)($_POST['username'] ?? ''))),
         'display_name' => trim(preg_replace('/\s+/u', ' ', clean_text_line((string)($_POST['display_name'] ?? ''))) ?? ''),
+        'email' => trim((string)($_POST['email'] ?? '')),
     ];
+    $email = normalize_email($form['email']);
     $pass = (string)($_POST['password'] ?? '');
 
     // Bots fill in every field, including this one people never see: pretend it worked, create nothing.
@@ -106,6 +108,9 @@ function do_signup(): never
             $errors[] = 'That username is taken. Choose another.';
         }
     }
+    if ($p = email_problem($email)) {
+        $errors[] = $p;
+    }
     if ($form['display_name'] === '') {
         $form['display_name'] = $form['username'];
     } elseif (char_len($form['display_name']) > 100) {
@@ -128,8 +133,8 @@ function do_signup(): never
 
     $pdo->prepare("INSERT INTO login_attempts (ip, username) VALUES (?, '(signup)')")->execute([$ip]); // counts toward the hourly limit
     $pending = $mode === 'approval';
-    $pdo->prepare('INSERT INTO users (username, display_name, password_hash, approved) VALUES (?, ?, ?, ?)')
-        ->execute([$form['username'], char_cut($form['display_name'], 100), password_hash($pass, PASSWORD_DEFAULT), $pending ? 0 : 1]);
+    $pdo->prepare('INSERT INTO users (username, display_name, email, password_hash, approved) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$form['username'], char_cut($form['display_name'], 100), $email ?: null, password_hash($pass, PASSWORD_DEFAULT), $pending ? 0 : 1]);
     $uid = (int)$pdo->lastInsertId();
     $user = ['id' => $uid, 'username' => $form['username']];
     audit('user.signup', "Created their own account: {$form['username']} (\"{$form['display_name']}\")" . ($pending ? ', waiting for approval' : ($mode === 'code' ? ', with the sign-up code' : '')),

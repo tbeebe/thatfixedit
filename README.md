@@ -30,7 +30,8 @@ TFI_DB_PASS=... TFI_ADMIN_PASS=... php bin/install.php --yes --url=https://examp
 
 `php bin/install.php --help` lists the options. If Apache sits behind a reverse proxy (e.g. Cloudflare → proxy → Apache over HTTP),
 give the proxy's IP when asked (`trusted_proxies`), and don't add an HTTP-to-HTTPS redirect in Apache. More users can be added at
-`/admin/users`, or with `php bin/create-user.php <username> "Display Name" [--admin]`.
+`/admin/users`, or with `php bin/create-user.php <username> "Display Name" [--admin] [--email=user@example.com]`.
+Accounts can have an email address (optional, never shown publicly): users set it on their Account page, admins on the Users page.
 
 ## Staging / test install
 

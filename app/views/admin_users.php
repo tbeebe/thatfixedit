@@ -7,12 +7,13 @@
 
 <div class="table-wrap">
 <table class="admin-table">
-  <thead><tr><th>Username</th><th>Display name</th><th>Role</th><th>Fixes</th><th>Last login</th><th>API key</th><th>Actions</th></tr></thead>
+  <thead><tr><th>Username</th><th>Display name</th><th>Email</th><th>Role</th><th>Fixes</th><th>Last login</th><th>API key</th><th>Actions</th></tr></thead>
   <tbody>
   <?php foreach ($users as $u): ?>
     <tr>
       <td><?= e($u['username']) ?></td>
       <td><?= e($u['display_name']) ?></td>
+      <td class="small"><?= $u['email'] ? '<a href="mailto:' . e($u['email']) . '">' . e($u['email']) . '</a>' : '<span class="muted">—</span>' ?></td>
       <td><?php if (!$u['approved']): ?><span class="badge badge-held">Waiting for approval</span>
           <form method="post" action="/admin/users" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="approve"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><button class="btn btn-small">Approve</button></form>
           <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Reject <?= e($u['username']) ?> and delete the account?"><?= csrf_field() ?><input type="hidden" name="action" value="reject"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><button class="linklike danger">Reject</button></form><br>
@@ -29,6 +30,15 @@
         <?php else: ?><span class="muted">none</span><?php endif; ?>
       </td>
       <td class="actions">
+        <details>
+          <summary>Edit</summary>
+          <form method="post" action="/admin/users" class="inline-form">
+            <?= csrf_field() ?><input type="hidden" name="action" value="details"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+            <input name="display_name" value="<?= e($u['display_name']) ?>" maxlength="100" required aria-label="Display name">
+            <input type="email" name="email" value="<?= e($u['email'] ?? '') ?>" maxlength="254" placeholder="email (optional)" aria-label="Email">
+            <button class="btn btn-small">Save</button>
+          </form>
+        </details>
         <details>
           <summary>Reset password</summary>
           <form method="post" action="/admin/users" class="inline-form">
@@ -94,6 +104,7 @@
     <?= csrf_field() ?><input type="hidden" name="action" value="create">
     <label>Username <input name="username" pattern="[a-zA-Z0-9_.\-]{3,50}" required></label>
     <label>Display name <small>(shown publicly)</small> <input name="display_name" maxlength="100"></label>
+    <label>Email <small>(optional, not shown publicly)</small> <input type="email" name="email" maxlength="254"></label>
     <label>Password <small>(10+ characters)</small> <input type="password" name="password" minlength="10" autocomplete="new-password" required></label>
     <label class="check"><input type="checkbox" name="is_admin" value="1"> Admin</label>
     <button class="btn">Create user</button>
