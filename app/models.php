@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.internal_name, f.summary, f.ai_used, f.kind, f.script_lang, f.source_url, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test';
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.internal_name, f.summary, f.ai_used, f.kind, f.script_lang, f.source_url, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test,
+    (SELECT COUNT(*) FROM fix_confirmations c WHERE c.fix_id = f.id) AS worked_count';
 
 function fix_url(array $f): string
 {
@@ -208,6 +209,9 @@ function parse_tags(string $raw): array
 function save_fix(?int $id, int $userId, array $data): int
 {
     $pdo = db();
+    if ($id !== null) {
+        revision_before_first_change($id); // fixes from before version history: keep what they were
+    }
     $pdo->beginTransaction();
     try {
         $kind = in_array($data['kind'] ?? 'chat', FIX_KINDS, true) ? $data['kind'] : 'chat';
@@ -258,6 +262,7 @@ function save_fix(?int $id, int $userId, array $data): int
         }
         $pdo->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
 
+        record_revision($id, $data, (string)$data['status'], $GLOBALS['revision_note'] ?? null);
         $pdo->commit();
         return $id;
     } catch (Throwable $ex) {

@@ -19,6 +19,10 @@ require APP_DIR . '/reports.php';
 require APP_DIR . '/codeblocks.php';
 require APP_DIR . '/ai_import.php';
 require APP_DIR . '/webhooks.php';
+require APP_DIR . '/audit.php';
+require APP_DIR . '/revisions.php';
+require APP_DIR . '/insights.php';
+require APP_DIR . '/templates.php';
 require APP_DIR . '/connect.php';
 
 if (PHP_SAPI !== 'cli') {

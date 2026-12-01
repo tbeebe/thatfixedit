@@ -41,4 +41,11 @@ return [
     // Licence for published fixes, shown on each page, in the API and in search engines' data.
     // Default CC BY 4.0: reuse allowed with credit to the author and a link back. null = none shown.
     // 'content_license' => ['name' => 'CC BY 4.0', 'url' => 'https://creativecommons.org/licenses/by/4.0/'],
+
+    // How long to keep the audit log and the search log, in days (0 = forever).
+    'audit_retention_days' => 365,
+    'search_log_days'      => 180,
+
+    // Article templates: add your own or remove built-in ones (postmortem, runbook, howto). See app/templates.php.
+    // 'templates' => ['change' => ['name' => 'Change record', 'summary' => 'What changed and why.', 'body' => "## What changed\n\n..."]],
 ];

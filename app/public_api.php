@@ -80,6 +80,7 @@ function public_fix_out(array $f, bool $full, ?array $messages = null): array
         'published_at' => $f['published_at'] ? iso_date($f['published_at']) : null,
         'updated_at' => iso_date($f['updated_at']),
         'summary' => $f['summary'],
+        'worked_count' => (int)($f['worked_count'] ?? worked_count((int)$f['id'])),
         'license' => content_license(),
     ];
     if ($full) {
@@ -178,6 +179,9 @@ function public_list_fixes(): never
     $st = db()->prepare('SELECT ' . FIX_LIST_COLS . "$scoreSel $from WHERE " . implode(' AND ', $where) . " ORDER BY $order LIMIT ? OFFSET ?");
     $st->execute([...$scoreParams, ...$params, $limit, $offset]);
     $rows = attach_tags($st->fetchAll());
+    if ($q !== '' && $offset === 0) {
+        log_search($q, $total, $kind, 'api');
+    }
 
     public_json([
         'total' => $total,

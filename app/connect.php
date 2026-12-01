@@ -115,6 +115,11 @@ function api_connect_token(): never
         api_error(400, 'This code was already used. Start again with POST /api/connect.', ['code' => 'expired_token']);
     }
     $key = issue_api_key((int)$r['user_id'], (string)$r['client_name'], 'connect');
+    if ($key !== null) {
+        $st = $pdo->prepare('SELECT id, username FROM users WHERE id = ?');
+        $st->execute([$r['user_id']]);
+        audit('key.create', 'API key "' . $r['client_name'] . '" issued to a connected tool', ['user' => $st->fetch() ?: null, 'details' => ['via' => 'connect']]);
+    }
     if ($key === null) {
         api_error(409, 'The account already has ' . API_KEYS_PER_USER . ' API keys. Ask the person to revoke one on their Account page, then start again.', ['code' => 'too_many_keys']);
     }
@@ -170,6 +175,7 @@ function do_connect(): never
     $status = $decision === 'approve' ? 'approved' : 'denied';
     $st = db()->prepare("UPDATE api_connect_requests SET status = ?, user_id = ? WHERE id = ? AND status = 'pending'");
     $st->execute([$status, $u['id'], $req['id']]);
+    audit($status === 'approved' ? 'connect.approve' : 'connect.deny', ($status === 'approved' ? 'Approved' : 'Denied') . ' connecting the tool "' . $req['client_name'] . '"');
     if ($status === 'approved' && count(api_keys_for((int)$u['id'])) >= API_KEYS_PER_USER) {
         flash('Approved, but your account already has ' . API_KEYS_PER_USER . ' API keys, so the tool can\'t get one. Revoke a key you don\'t use, then connect the tool again.');
         redirect('/account#api-key');

@@ -102,3 +102,30 @@
     if (pub) pub.checked = true;   // make sure this saves as live, whatever the radio below says
   });
 })();
+
+// Article templates: fill the article with the chosen structure; title and summary get a hint (placeholder).
+(function () {
+  'use strict';
+  var pick = document.getElementById('template-pick');
+  if (!pick) return;
+  var tpls = JSON.parse(pick.getAttribute('data-templates') || '{}');
+  var body = document.querySelector('textarea[name="article"]');
+  var title = document.querySelector('input[name="title"]');
+  var summary = document.querySelector('textarea[name="summary"]');
+  var defaults = { title: title.placeholder, summary: summary.placeholder, body: body.placeholder };
+  var last = '';
+  pick.addEventListener('change', function () {
+    var t = tpls[pick.value];
+    var current = body.value.trim();
+    var lastBody = last && tpls[last] ? tpls[last].body.trim() : '';
+    if (current !== '' && current !== lastBody && !window.confirm('Replace what you\'ve written in the article with the template?')) {
+      pick.value = last;
+      return;
+    }
+    body.value = t ? t.body : '';
+    title.placeholder = t && t.title ? t.title : defaults.title;
+    summary.placeholder = t && t.summary ? t.summary : defaults.summary;
+    last = pick.value;
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+})();

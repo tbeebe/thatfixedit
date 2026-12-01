@@ -81,6 +81,8 @@ function api_user(): array
         header('WWW-Authenticate: Bearer realm="thatfixedit", error="invalid_token"');
         api_error(401, 'Invalid or revoked API key.');
     }
+    $GLOBALS['audit_via'] = 'api'; // audit log and version history: this request came through the API, as this user
+    $GLOBALS['audit_user'] = $u;
     return $u;
 }
 
@@ -266,6 +268,7 @@ function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = nul
         ...(show_info() ? ['internal_name' => ($fix['internal_name'] ?? null) ?: null] : []),
         'tags' => array_column($tags, 'name'),
         'held_for_review' => $fix['moderation'] === 'held',
+        'worked_count' => worked_count((int)$fix['id']),
         'source_ref' => $fix['source_ref'] ?? null,
         'source_url' => ($fix['source_url'] ?? null) ?: null,
         'created_at' => iso_date($fix['created_at']),
@@ -498,6 +501,7 @@ function api_update_fix(string $id): never
     }
 
     save_fix((int)$fix['id'], (int)$u['id'], $data);
+    audit_fix_saved($fix, $before, $data);
     if ($stillHeld) {
         mod_hold((int)$fix['id'], (int)$u['id'], $data, $mod['items'], 'api', $wanted);
     } else {
@@ -519,6 +523,7 @@ function api_delete_fix(string $id): never
 {
     $fix = api_own_fix(api_user(), $id);
     db()->prepare('DELETE FROM fixes WHERE id = ?')->execute([$fix['id']]);
+    audit('fix.delete', "Deleted \"{$fix['title']}\"", ['fix_id' => (int)$fix['id']]);
     db()->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
     json_out(['action' => 'deleted', 'id' => (int)$fix['id'], 'title' => $fix['title'], 'message' => 'Deleted "' . $fix['title'] . '".']);
 }
@@ -615,6 +620,7 @@ function api_create_fix(): never
     }
 
     $id = save_fix(null, (int)$u['id'], $data);
+    audit('fix.create', "Created \"{$data['title']}\" ({$data['status']})", ['fix_id' => $id, 'details' => ['kind' => $data['kind'], 'status' => $data['status'], 'key' => $u['key_name'] ?? null]]);
     if ($held) {
         mod_hold($id, (int)$u['id'], $data, $mod['items'], 'api', $wanted);
     }
@@ -675,6 +681,7 @@ function api_update_imported_script(array $u, array $fix, array $new, array $in)
     }
     save_fix((int)$fix['id'], (int)$u['id'], $data);
     db()->prepare('UPDATE fixes SET source_hash = ? WHERE id = ?')->execute([$new['source_hash'], (int)$fix['id']]);
+    audit('fix.update', "Re-imported the script of \"{$fix['title']}\"", ['fix_id' => (int)$fix['id'], 'details' => ['fields' => ['script'], 'source_ref' => $fix['source_ref']]]);
     if ($mod['action'] === 'hold') {
         mod_hold((int)$fix['id'], (int)$u['id'], $data, $mod['items'], 'api', $wanted);
     } else {
