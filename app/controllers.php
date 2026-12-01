@@ -85,10 +85,12 @@ function page_fix(string $id, string $slug = ''): never
     $desc = truncate(plain_text($fix['summary']), 155);
 
     $modFlag = $fix['moderation'] === 'held' ? mod_latest_flag((int)$fix['id']) : null;
+    // Published elsewhere first: point the canonical at the original so search engines credit it, not this copy.
+    $sourceUrl = ($fix['source_url'] ?? '') !== '' ? (string)$fix['source_url'] : null;
     render('fix', ['fix' => $fix, 'messages' => $messages, 'modFlag' => $modFlag], [
         'title'       => $fix['title'],
         'description' => $desc,
-        'canonical'   => url(fix_url($fix)),
+        'canonical'   => $sourceUrl ?? url(fix_url($fix)),
         'robots'      => ($fix['status'] !== 'published' || $fix['is_test']) ? 'noindex, nofollow' : null,
         'og_type'     => 'article',
         'jsonld'      => [
@@ -104,6 +106,7 @@ function page_fix(string $id, string $slug = ''): never
             'publisher' => ['@type' => 'Organization', 'name' => config('site_name'), 'url' => url('/')],
             'keywords' => implode(', ', array_column($fix['tags'], 'name')),
             'articleSection' => 'Technical fixes',
+            ...($sourceUrl ? ['isBasedOn' => $sourceUrl] : []),
             ...(content_license() && content_license()['url'] !== '' ? ['license' => content_license()['url']] : []),
         ],
     ]);
@@ -276,6 +279,7 @@ function empty_fix_form(): array
     return (show_info() ? ['internal_name' => ''] : []) + [
         'title' => '', 'summary' => '', 'tags' => '', 'ai_used' => null, 'status' => 'published',
         'kind' => 'chat', 'script' => ['code' => '', 'lang' => '', 'name' => ''], 'article' => '',
+        'source_url' => '',
         'messages' => [['role' => 'user', 'content' => ''], ['role' => 'assistant', 'content' => '']],
     ];
 }
@@ -293,6 +297,7 @@ function fix_form_data(array $fix): array
         'kind' => $fix['kind'],
         'script' => ['code' => (string)$fix['script_code'], 'lang' => (string)$fix['script_lang'], 'name' => (string)$fix['script_name']],
         'article' => (string)($fix['article_body'] ?? ''),
+        'source_url' => (string)($fix['source_url'] ?? ''),
         'messages' => fix_messages((int)$fix['id']),
     ];
 }
@@ -321,6 +326,7 @@ function read_fix_form(): array
         'kind'    => in_array($_POST['kind'] ?? '', FIX_KINDS, true) ? $_POST['kind'] : 'chat',
         'article' => trim(str_replace("\r\n", "\n", (string)($_POST['article'] ?? ''))),
         'script'  => script_input(['code' => $_POST['script_code'] ?? '', 'lang' => $_POST['script_lang'] ?? '', 'name' => $_POST['script_name'] ?? '']),
+        'source_url' => trim((string)($_POST['source_url'] ?? '')),
         'messages' => [],
     ];
     $roles = (array)($_POST['role'] ?? []);
@@ -373,6 +379,10 @@ function clean_fix_data(array $data): array
     if (isset($data['article'])) {
         $data['article'] = trim(clean_fix_text((string)$data['article']));
     }
+    if (isset($data['source_url'])) {
+        // a URL has no internal whitespace; strip it (and control chars) so a stray space can't fail validation
+        $data['source_url'] = preg_replace('/\s+/', '', clean_fix_text((string)$data['source_url'])) ?? '';
+    }
     $data['messages'] = array_values(array_filter($data['messages'], fn($m) => $m['content'] !== ''));
     if (($data['kind'] ?? 'chat') === 'article') {
         $data['messages'] = []; // an article has no conversation
@@ -391,6 +401,14 @@ function validate_fix_data(array $data): array
     }
     if (char_len((string)($data['internal_name'] ?? '')) > 200) {
         $errors[] = 'Internal name is too long (200 characters max).';
+    }
+    $src = (string)($data['source_url'] ?? '');
+    if ($src !== '') {
+        if (strlen($src) > 500) {
+            $errors[] = 'The "originally published at" link is too long (500 characters max).';
+        } elseif (!preg_match('~^https?://~i', $src) || filter_var($src, FILTER_VALIDATE_URL) === false) {
+            $errors[] = 'The "originally published at" link must be a full http(s) URL, e.g. https://example.com/post.';
+        }
     }
     if (char_len((string)($data['ai_used'] ?? '')) > 60) {
         $errors[] = '"AI used" is too long (60 characters max).';

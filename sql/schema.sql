@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS fixes (
     article_body  MEDIUMTEXT   NULL,               -- article entries: the article (Markdown)
     source_ref    VARCHAR(255) NULL,               -- importer's id for the source file (re-imports update, not duplicate)
     source_hash   CHAR(40)     NULL,               -- sha1 of the imported script, to skip unchanged files
+    source_url    VARCHAR(500) NULL,               -- "originally published at": canonical URL if first published elsewhere
     body_text     MEDIUMTEXT   NOT NULL,           -- all message text, for full-text search
     status        ENUM('draft','published') NOT NULL DEFAULT 'draft',
     moderation    ENUM('none','held','approved') NOT NULL DEFAULT 'none',  -- held = flagged term, admin must approve

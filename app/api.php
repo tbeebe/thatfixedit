@@ -219,6 +219,10 @@ function api_fix_fields(array $in, array $base): array
     if (array_key_exists('article', $in)) {
         $data['article'] = trim(str_replace("\r\n", "\n", is_scalar($in['article']) ? (string)$in['article'] : ''));
     }
+    if (array_key_exists('source_url', $in)) {
+        // "" or null clears it; validation (http/https, length) happens in validate_fix_data
+        $data['source_url'] = is_scalar($in['source_url']) ? trim((string)$in['source_url']) : '';
+    }
     if (is_array($in['script'] ?? null)) {
         $old = $base['script'] ?? ['code' => '', 'lang' => '', 'name' => ''];
         $sc = $in['script'];
@@ -243,6 +247,7 @@ function api_fix_version(array $fix, ?array $form = null): string
     sort($tags);
     return substr(sha1(json_encode([$form['title'], $form['summary'], $tags, $form['ai_used'], $form['kind'],
         $form['kind'] === 'script' ? $form['script'] : null, $form['messages'], $fix['status'], $fix['moderation'],
+        $form['source_url'] ?? '',
         ...($form['kind'] === 'article' ? [$form['article']] : []),
         ...(array_key_exists('internal_name', $form) ? [$form['internal_name']] : [])])), 0, 16);
 }
@@ -262,6 +267,7 @@ function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = nul
         'tags' => array_column($tags, 'name'),
         'held_for_review' => $fix['moderation'] === 'held',
         'source_ref' => $fix['source_ref'] ?? null,
+        'source_url' => ($fix['source_url'] ?? null) ?: null,
         'created_at' => iso_date($fix['created_at']),
         'updated_at' => iso_date($fix['updated_at']),
         'published_at' => $fix['published_at'] ? iso_date($fix['published_at']) : null,

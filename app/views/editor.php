@@ -104,6 +104,9 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
       <datalist id="ai-suggestions"><?php foreach (AI_SUGGESTIONS as $ai): ?><option value="<?= e($ai) ?>"><?php endforeach; ?></datalist>
     </label>
   </div>
+  <label>Originally published at <small>— optional: if this was first posted elsewhere, paste the original URL. It’s shown as a credit link and tells search engines the original is the canonical copy.</small>
+    <input name="source_url" type="url" value="<?= e($form['source_url'] ?? '') ?>" maxlength="500" placeholder="https://example.com/original-post" inputmode="url" autocomplete="off">
+  </label>
 
   <fieldset class="article-edit" data-kind="article">
     <legend>Article</legend>

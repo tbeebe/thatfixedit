@@ -43,6 +43,7 @@ $human = is_human_written($fix['ai_used']); ?>
       <?php if ($fix['published_at'] && strtotime($fix['updated_at']) - strtotime($fix['published_at']) > 86400): ?>
         <span>Updated <time datetime="<?= e(iso_date($fix['updated_at'])) ?>"><?= e(fmt_date($fix['updated_at'])) ?></time></span>
       <?php endif; ?>
+      <?php if (!empty($fix['source_url'])): ?><span class="source-link">Originally published at <a href="<?= e($fix['source_url']) ?>" rel="nofollow noopener" target="_blank"><?= e(parse_url($fix['source_url'], PHP_URL_HOST) ?: $fix['source_url']) ?></a></span><?php endif; ?>
     </p>
     <?php if (can_edit($fix) && $fix['status'] === 'published'): ?>
       <div class="owner-actions">
@@ -87,11 +88,6 @@ $human = is_human_written($fix['ai_used']); ?>
   </section>
   <?php endif; ?>
   <?php code_tools_end(); ?>
-  <?php if ($lic = content_license()): ?>
-    <p class="license-note">Shared by <?= e($fix['author'] ?? 'a former contributor') ?> under
-      <?= $lic['url'] !== '' ? '<a href="' . e($lic['url']) . '" rel="license">' . e($lic['name']) . '</a>' : e($lic['name']) ?>:
-      you may reuse it with credit to the author and a link to this page.</p>
-  <?php endif; ?>
   <?php if ($fix['status'] === 'published' && !can_edit($fix)): ?>
     <p class="report-link">Something wrong with this fix? <a href="/fix/<?= (int)$fix['id'] ?>/report" rel="nofollow">Report it</a></p>
   <?php endif; ?>

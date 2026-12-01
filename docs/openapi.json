@@ -1937,6 +1937,13 @@
             "maxLength": 255,
             "description": "Script entries: a stable ID for re-imports"
           },
+          "source_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "Original URL if first published elsewhere; shown as a credit link and set as the page's rel=canonical. http(s) only. \"\" or null clears it"
+          },
           "internal_name": {
             "type": "string",
             "maxLength": 200,
@@ -2027,6 +2034,13 @@
             "type": "boolean",
             "description": "Publish even though the private-info scan found something (only after a person confirmed)"
           },
+          "source_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 500,
+            "nullable": true,
+            "description": "Original URL if first published elsewhere; shown as a credit link and set as the page's rel=canonical. http(s) only. \"\" or null clears it"
+          },
           "internal_name": {
             "type": "string",
             "maxLength": 200,
@@ -2102,6 +2116,13 @@
               "string",
               "null"
             ]
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Original URL if first published elsewhere, else null"
           },
           "created_at": {
             "type": "string",
@@ -2398,6 +2419,13 @@
               "string",
               "null"
             ]
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Original URL if first published elsewhere (the page's canonical then points there), else null"
           },
           "published_at": {
             "type": [

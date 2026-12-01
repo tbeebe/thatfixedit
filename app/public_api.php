@@ -76,6 +76,7 @@ function public_fix_out(array $f, bool $full, ?array $messages = null): array
         ...(show_info() ? ['internal_name' => ($f['internal_name'] ?? null) ?: null] : []),
         'tags' => array_map(fn($t) => ['name' => $t['name'], 'slug' => $t['slug']], $f['tags'] ?? []),
         'author' => $f['author'] ?? null,
+        'source_url' => ($f['source_url'] ?? null) ?: null,
         'published_at' => $f['published_at'] ? iso_date($f['published_at']) : null,
         'updated_at' => iso_date($f['updated_at']),
         'summary' => $f['summary'],

@@ -316,6 +316,7 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 | `article` | string | for articles | The article, as Markdown. See [Article entries](#article-entries). |
 | `internal_name` | string | no | Only on internal copies of the site (installs with `show_info` turned on); ignored elsewhere. A label such as the customer, project or ticket, max 200 characters. Returned by `GET` on those installs only. |
 | `source_ref` | string | no (scripts only) | Your stable ID for the source file, max 255 characters, e.g. `"ops-scripts:backup/rotate_logs.sh"`. Sending the same `source_ref` again updates that entry instead of creating a duplicate. |
+| `source_url` | string | no | If this content was first published somewhere else, the original's full `http(s)` URL (max 500 characters; anything else returns `422`). It's shown on the page as an "Originally published at" credit link, and the page's `rel="canonical"` is pointed at it — so search engines credit the original rather than treating this as a duplicate. Send `""` or `null` to clear it. |
 
 Unknown fields are ignored.
 
@@ -458,6 +459,7 @@ Your own fixes, most recently changed first.
       "tags": ["AIX", "printing"],
       "held_for_review": false,
       "source_ref": null,
+      "source_url": null,
       "created_at": "2026-11-20T14:02:11+00:00",
       "updated_at": "2026-11-21T09:15:40+00:00",
       "published_at": "2026-11-20T14:05:00+00:00"
@@ -482,6 +484,7 @@ One of your fixes, with everything in it, in the same shape you'd send: the list
   "tags": ["AIX", "printing", "AIX 7.2"],
   "held_for_review": false,
   "source_ref": null,
+  "source_url": null,
   "created_at": "2026-11-20T14:02:11+00:00",
   "updated_at": "2026-11-21T09:15:40+00:00",
   "published_at": "2026-11-20T14:05:00+00:00",
@@ -519,6 +522,7 @@ curl -X PATCH https://thatfixedit.info/api/fixes/12 \
 | `kind` | `"chat"`, `"script"` or `"article"`. The result must still be valid (a chat needs a conversation, a script needs code, an article needs its text). |
 | `status` | Omit to keep the current status. `"draft"` unpublishes. `"published"` follows the same rules as `POST`: if the account saves API submissions as drafts, a draft **can't** be published from the API (it stays a draft, with a `draft_reason`). |
 | `ack_sensitive` | As for `POST` |
+| `source_url` | Replaced with what you send. A full `http(s)` URL (max 500 characters); `""` or `null` clears it. See [`POST`](#post-apifixes). |
 | `if_version` | Optional. The `version` you last read. If the fix has changed since, nothing is saved and you get `409` with `"code": "conflict"` and the current `version`. |
 | `source_ref` | Can't be changed (`422`) |
 
@@ -705,6 +709,7 @@ curl "https://thatfixedit.info/api/public/fixes?q=print+queue+stuck&limit=5"
       "ai_used": "Claude",
       "tags": [{ "name": "aix", "slug": "aix" }, { "name": "printing", "slug": "printing" }],
       "author": "Tom",
+      "source_url": null,
       "published_at": "2026-11-27T19:09:19+00:00",
       "updated_at": "2026-11-27T19:11:16+00:00",
       "summary": "**Problem:** A print queue on AIX 7.2 ...",
@@ -714,7 +719,7 @@ curl "https://thatfixedit.info/api/public/fixes?q=print+queue+stuck&limit=5"
 }
 ```
 
-`summary` is Markdown. `next_offset` is `null` on the last page. Invalid parameters get `422` with an `error` saying which one.
+`summary` is Markdown. `source_url` is the original's URL when the fix was first published elsewhere (the page's canonical then points there), otherwise `null`. `next_offset` is `null` on the last page. Invalid parameters get `422` with an `error` saying which one.
 
 #### GET /api/public/fixes/{id}
 
@@ -886,6 +891,7 @@ Sizes are measured in **bytes of UTF-8** where a limit protects storage, and in 
 | `title` | 200 | characters | `422` |
 | `ai_used` | 60 | characters | `422` |
 | `source_ref` | 255 | characters | `422` |
+| `source_url` | 500 | characters | `422` |
 | `script.filename` | 150 | characters | No error: cut to 150 |
 | `tags` | 10 per fix, 50 each | characters | No error: longer tags are cut, extra tags dropped |
 | Code block downloads | 100,000 per block | bytes | No Download button (still shown and copyable) |
