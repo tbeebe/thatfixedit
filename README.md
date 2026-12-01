@@ -76,6 +76,27 @@ private-info scan, hate-speech filter and draft/publish rules all still apply.
 - **Templates:** articles can start from an incident postmortem, runbook or how-to template. Add your own, or remove the built-in
   ones, with `templates` in `app/config.php` (see `app/templates.php`).
 
+## Keeping the library tidy
+
+Admins have an **Admin** menu (`/admin`) with everything below.
+
+- **Replaced by:** when a newer fix supersedes an old one, set "Replaced by" on the old one (editor or API). Readers are pointed to
+  the new one, and the old one ranks lower in search and shows a "Replaced" badge.
+- **Comments:** logged-in users can comment on fixes; the author and earlier commenters are notified. Authors edit or delete their
+  own comments; admins can delete any.
+- **Related fixes** are shown on every fix page, and similar existing fixes are suggested while someone types a new title.
+- **Search synonyms** (`/admin/synonyms`): groups of words that should find each other, such as `k8s, kubernetes`.
+- **Tags** (`/admin/tags`): rename, merge, delete, and add aliases. Old tag names keep working and old tag links redirect.
+- **Fill-in placeholders:** `{{hostname}}` in a code block shows a box readers fill in; Copy uses their values.
+- **Handing over:** on `/admin/users`, hand all of someone's fixes to a colleague (also offered when deleting an account), or change
+  one fix's owner in the editor.
+- **Backups** (`/admin/backup`): download every fix as JSON and Markdown in a ZIP (readable offline during an outage). For regular
+  backups, add to cron (this exports content; back up the database with your usual tools too):
+
+  ```cron
+  30 2 * * *  www-data  php /var/www/example.org/bin/backup.php --dir=/var/backups/thatfixedit --keep=14
+  ```
+
 ## Upgrading an existing install
 
 ```sh
@@ -145,6 +166,8 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
 | `app/public_api.php` | Public read API (no key, rate-limited) and `/api/openapi.json` |
+| `app/curation.php` | Replaced-by links, comments, related fixes, synonyms, tag tidying, hand-over, backups, admin menu |
+| `bin/backup.php` | Content backups to a folder (cron) |
 | `app/mcp.php` | MCP server for AI assistants (`/mcp`) |
 | `app/audit.php` | Audit log and its admin page |
 | `app/revisions.php` | Version history, diffs and restore |

@@ -2052,6 +2052,111 @@
           }
         }
       }
+    },
+    "/api/fixes/{id}/comments": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Comment on a fix",
+        "tags": [
+          "Your fixes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "ack_sensitive": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Comment"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "fix_id": {
+                          "type": "integer"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not published, or doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Empty, too long, a slur, or private information without ack_sensitive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2312,6 +2417,13 @@
               "if_version": {
                 "type": "string",
                 "description": "The version you last read: 409 if the fix changed since"
+              },
+              "superseded_by": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "ID of a newer published fix that replaces this one; null or 0 clears"
               }
             }
           }
@@ -2492,6 +2604,16 @@
           "worked_count": {
             "type": "integer",
             "description": "People who said it worked for them"
+          },
+          "superseded_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The newer fix that replaces this one"
+          },
+          "comment_count": {
+            "type": "integer"
           }
         }
       },
@@ -2802,6 +2924,13 @@
           "worked_count": {
             "type": "integer",
             "description": "People who said it worked for them"
+          },
+          "superseded_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The newer fix that replaces this one"
           }
         }
       },
@@ -2833,6 +2962,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/MessageInput"
+                }
+              },
+              "comments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comment"
                 }
               }
             }
@@ -2876,6 +3011,32 @@
               "draft",
               "published"
             ]
+          }
+        }
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "edited_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       }

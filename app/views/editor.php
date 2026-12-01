@@ -153,7 +153,8 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 
   <fieldset class="turns" data-kind="chat script">
     <legend>Conversation<span data-kind="script"> (optional: the AI chat that produced the script, if any)</span></legend>
-    <p class="muted">One box per message, in order. Paste the AI's replies as-is: Markdown, code blocks, lists and tables are kept. Empty boxes are ignored.</p>
+    <p class="muted">One box per message, in order. Paste the AI's replies as-is: Markdown, code blocks, lists and tables are kept. Empty boxes are ignored.
+      In code, write <code>{{hostname}}</code> (any name) for a value readers should fill in: the page shows a box for it.</p>
     <div id="turns">
       <?php foreach ($form['messages'] as $m): ?>
       <div class="turn-edit">

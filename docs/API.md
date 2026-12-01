@@ -39,6 +39,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [DELETE /api/fixes/{id}](#delete-apifixesid)
    - [This worked for me](#worked-for-me)
    - [Version history](#version-history)
+   - [Comments](#comments)
    - [Connecting a tool (no copy and paste)](#connecting-a-tool)
    - [Webhooks](#webhooks)
    - [Public read API (no key)](#public-read-api)
@@ -123,6 +124,7 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | `DELETE` | `/api/fixes/{id}` | Delete one of your fixes |
 | `GET` | `/api/fixes/{id}/revisions` | The saved versions of one of your fixes ([version history](#version-history)) |
 | `GET` | `/api/fixes/{id}/revisions/{rev}` | One saved version in full |
+| `POST` | `/api/fixes/{id}/comments` | Comment on a fix ([comments](#comments)) |
 | `POST` | `/api/fixes/{id}/worked` | Say a published fix (someone else's) worked for you ([this worked for me](#worked-for-me)) |
 | `DELETE` | `/api/fixes/{id}/worked` | Take that back |
 | `GET` | `/api/webhook` | Your webhook and its recent deliveries ([webhooks](#webhooks)) |
@@ -324,6 +326,7 @@ Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c35-2d8f1b7a6e40     (optional, recommended
 | `article` | string | for articles | The article, as Markdown. See [Article entries](#article-entries). |
 | `internal_name` | string | no | Only on internal copies of the site (installs with `show_info` turned on); ignored elsewhere. A label such as the customer, project or ticket, max 200 characters. Returned by `GET` on those installs only. |
 | `source_ref` | string | no (scripts only) | Your stable ID for the source file, max 255 characters, e.g. `"ops-scripts:backup/rotate_logs.sh"`. Sending the same `source_ref` again updates that entry instead of creating a duplicate. |
+| `superseded_by` | integer \| null | no | Only when updating ([`PATCH`](#patch-apifixesid)): the ID of a newer, published fix that replaces this one. Readers see a "This has been replaced" banner linking to it, and this fix ranks lower in search. `null` or `0` clears it. Loops, self-references and unpublished targets get `422`. |
 | `source_url` | string | no | If this content was first published somewhere else, the original's full `http(s)` URL (max 500 characters; anything else returns `422`). It's shown on the page as an "Originally published at" credit link, and the page's `rel="canonical"` is pointed at it — so search engines credit the original rather than treating this as a duplicate. Send `""` or `null` to clear it. |
 
 Unknown fields are ignored.
@@ -531,6 +534,7 @@ curl -X PATCH https://thatfixedit.info/api/fixes/12 \
 | `kind` | `"chat"`, `"script"` or `"article"`. The result must still be valid (a chat needs a conversation, a script needs code, an article needs its text). |
 | `status` | Omit to keep the current status. `"draft"` unpublishes. `"published"` follows the same rules as `POST`: if the account saves API submissions as drafts, a draft **can't** be published from the API (it stays a draft, with a `draft_reason`). |
 | `ack_sensitive` | As for `POST` |
+| `superseded_by` | The newer fix that replaces this one (an ID), or `null`/`0` to clear. |
 | `source_url` | Replaced with what you send. A full `http(s)` URL (max 500 characters); `""` or `null` clears it. See [`POST`](#post-apifixes). |
 | `if_version` | Optional. The `version` you last read. If the fix has changed since, nothing is saved and you get `409` with `"code": "conflict"` and the current `version`. |
 | `source_ref` | Can't be changed (`422`) |
@@ -594,6 +598,20 @@ curl https://thatfixedit.info/api/fixes/12/revisions -H "Authorization: Bearer $
 ```
 
 `GET /api/fixes/{id}/revisions/{rev}` returns that version's `title`, `summary`, `tags`, `ai_used`, `kind`, `script`, `article` and `messages`, in the same shapes as `GET /api/fixes/{id}`. Fixes created before history existed get a first version ("Before version history was kept") when they're next changed. An admin can delete a version for good (for example, one that contained a password), so numbers can have gaps.
+
+<a id="comments"></a>
+### Comments
+
+Logged-in users can comment on published fixes: a follow-up question, a correction, or what was different on their system. Comments are Markdown, up to 5,000 characters. The fix's author and everyone who commented earlier get a message (`"kind": "comment"` in [`GET /api/messages`](#get-apimessages), and on their [webhook](#webhooks)).
+
+```bash
+curl -X POST https://thatfixedit.info/api/fixes/12/comments \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"body": "On RHEL 8 you also need to restart cupsd."}'
+```
+
+Returns `201` with the comment (`id`, `author`, `body`, `created_at`, `edited_at`, `url`). A comment with a slur is refused (`422`). One that looks like it contains private information is refused with `warnings` unless you send `"ack_sensitive": true` after the user confirms. Comments appear in [`GET /api/public/fixes/{id}`](#public-read-api) as `comments`, and `comment_count` is in `GET /api/fixes/{id}`. Comments are edited or deleted on the site (by their author, or an admin).
 
 <a id="connecting-a-tool"></a>
 ### Connecting a tool (no copy and paste)
@@ -734,7 +752,7 @@ Newest first by default, or ranked by relevance when you search.
 
 | Query parameter | Description |
 |---|---|
-| `q` | Search words, as in the site's search box (max 200 characters). Fixes containing every word come first. |
+| `q` | Search words, as in the site's search box (max 200 characters). Fixes containing every word come first; [search synonyms](#search-synonyms) set by the admins apply, and replaced fixes rank lower. |
 | `tag` | A tag's slug, e.g. `aix-7-2` (from `GET /api/public/tags` or a fix's `tags`) |
 | `kind` | `chat`, `script` or `article` |
 | `human` | `true`: only human-written entries; `false`: only AI-assisted ones |
@@ -773,7 +791,10 @@ curl "https://thatfixedit.info/api/public/fixes?q=print+queue+stuck&limit=5"
 }
 ```
 
-`summary` is Markdown. `source_url` is the original's URL when the fix was first published elsewhere (the page's canonical then points there), otherwise `null`. `next_offset` is `null` on the last page. Invalid parameters get `422` with an `error` saying which one.
+`summary` is Markdown. `source_url` is the original's URL when the fix was first published elsewhere (the page's canonical then points there), otherwise `null`. `superseded_by` is the ID of a newer fix that replaces it, or `null`. `next_offset` is `null` on the last page. Invalid parameters get `422` with an `error` saying which one.
+
+<a id="search-synonyms"></a>
+**Search synonyms and tag aliases.** Admins can say that words mean the same (e.g. `k8s` and `kubernetes`), so a search for one finds the other, and can merge or alias tags (tagging with an alias uses the real tag; an old tag's slug redirects to the new one). Both apply to the site, the APIs and the MCP server.
 
 #### GET /api/public/fixes/{id}
 
@@ -783,6 +804,7 @@ One published fix in full: everything in a list item, plus the content.
 |---|---|
 | `script` | For script entries: `{"code", "filename", "language"}`; otherwise `null` |
 | `article` | For article entries: the article as Markdown; otherwise `null` |
+| `comments` | `[{"id", "author", "body", "created_at", "edited_at"}]`, oldest first (deleted ones left out) |
 | `messages` | The conversation, `[{"role": "user" \| "assistant", "content": "..."}]` in order (Markdown); empty for articles |
 
 Drafts, fixes held for review, and IDs that don't exist all return `404`.
@@ -827,6 +849,7 @@ The key is optional: without one, the read-only tools work (rate-limited like th
 | `list_my_fixes` | Your fixes and drafts | Yes |
 | `get_messages` | Review messages (held, approved, published, notes) | Yes |
 | `mark_worked`, `unmark_worked` | Say someone else's fix worked for you, or take it back | Yes |
+| `add_comment` | Comment on a published fix (after the user approves the text) | Yes |
 
 Each tool runs the same code as the matching REST endpoint, so the same rules apply: drafts, the [private-info scan](#5-private-information-scan) (its `warnings` come back to the assistant), the [hate-speech filter](#hate-speech-filter), version checks and limits. Changes are recorded in the audit log and version history as made "via MCP". There's no delete tool.
 
@@ -1022,6 +1045,9 @@ Submissions are text only: control characters (other than tabs and line breaks) 
 
 <a id="code-blocks-and-downloads"></a>
 ### Code blocks and downloads
+
+<a id="placeholders-in-code"></a>
+**Fill-in placeholders.** Write `{{name}}` in a code block for a value the reader supplies, e.g. `ssh {{user}}@{{hostname}}`. The page shows a box for each name above the block; Copy uses the filled-in values (downloads keep the placeholders). Names start with a letter and may contain letters, digits, `_`, `-` and `.`. The same name in several blocks shares one value.
 
 **Always tag code blocks with their language.** A tagged script or config block gets a **Download** button that saves it as a plain-text file named like `fix-123-2.sh`. Untagged blocks, and `text`, `console` or `output` blocks, get Copy only.
 
