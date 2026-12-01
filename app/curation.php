@@ -699,6 +699,7 @@ function admin_pages(): array
         ['/admin/analytics', 'Analytics', 'Views, searches, confirmations and contributors'],
         ['/admin/audit', 'Audit log', 'Who did what, and when'],
         ['/admin/backup', 'Backup', 'Download everything as JSON and Markdown'],
+        ['/admin/settings', 'Site settings', 'Site name, licence, limits, document import, retention'],
     ];
 }
 

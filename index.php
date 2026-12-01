@@ -67,6 +67,8 @@ $routes = [
     ['POST', '#^/admin/tags$#',               'do_admin_tags'],
     ['GET',  '#^/admin/synonyms$#',           'page_admin_synonyms'],
     ['POST', '#^/admin/synonyms$#',           'do_admin_synonyms'],
+    ['GET',  '#^/admin/settings$#',           'page_admin_settings'],
+    ['POST', '#^/admin/settings$#',           'do_admin_settings'],
     ['GET',  '#^/admin/backup$#',             'page_admin_backup'],
     ['POST', '#^/admin/backup$#',             'do_admin_backup'],
     ['GET',  '#^/admin/analytics$#',          'page_admin_analytics'],
