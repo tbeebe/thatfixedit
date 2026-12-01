@@ -160,6 +160,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 .code:hover .copy-btn, .copy-btn:focus { opacity: 1; }
 @media (hover: none) { .copy-btn { opacity: 1; } }
 .table-wrap { overflow-x: auto; }
+/* Tables: wrap only between words (the content area breaks anywhere, which split "Key" into "Ke"/"y");
+   a table wider than the page scrolls inside .table-wrap instead. */
+.prose table, .prose table :not(pre) > code { overflow-wrap: normal; word-break: normal; }
+.prose th { white-space: nowrap; }
 table { border-collapse: collapse; width: 100%; font-size: .93rem; }
 th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
 th { background: var(--code-bg); }
