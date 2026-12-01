@@ -13,6 +13,7 @@ const MESSAGE_KINDS = [
     'published'   => 'Published',
     'unpublished' => 'Unpublished',
     'note'        => 'Message',
+    'comment'     => 'Comment',
 ];
 
 /** Sends a message. Silently skips a missing recipient, and an admin acting on their own fix. */

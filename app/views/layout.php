@@ -31,7 +31,7 @@ $q = $q ?? '';
 <?php endif; ?>
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=24">
+<link rel="stylesheet" href="/assets/style.css?v=25">
 <?php if (!empty($meta['jsonld'])): ?>
 <script type="application/ld+json"><?= json_encode($meta['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php endif; ?>
@@ -57,10 +57,13 @@ $q = $q ?? '';
         <a href="/messages" class="nav-my"<?= $unread ? ' title="' . $unread . ' unread message' . ($unread === 1 ? '' : 's') . '"' : '' ?>>Messages<?php if ($unread): ?><span class="nav-badge" aria-label="<?= $unread ?> unread"><?= $unread > 99 ? '99+' : $unread ?></span><?php endif; ?></a>
         <?php if ($user['is_admin']): ?>
           <?php $reviewCount = mod_open_count(); ?>
-          <a href="/admin/review" class="nav-my"<?= $reviewCount ? ' title="' . $reviewCount . ' item' . ($reviewCount === 1 ? '' : 's') . ' to review"' : '' ?>>Review<?php if ($reviewCount): ?><span class="nav-badge nav-badge-alert" aria-label="<?= $reviewCount ?> to review"><?= $reviewCount > 99 ? '99+' : $reviewCount ?></span><?php endif; ?></a>
-          <a href="/admin/users">Users</a>
-          <a href="/admin/analytics">Analytics</a>
-          <a href="/admin/audit">Audit</a>
+          <details class="nav-menu">
+            <summary class="nav-my"<?= $reviewCount ? ' title="' . $reviewCount . ' item' . ($reviewCount === 1 ? '' : 's') . ' to review"' : '' ?>>Admin<?php if ($reviewCount): ?><span class="nav-badge nav-badge-alert" aria-label="<?= $reviewCount ?> to review"><?= $reviewCount > 99 ? '99+' : $reviewCount ?></span><?php endif; ?></summary>
+            <div class="nav-menu-list">
+              <a href="/admin">Overview</a>
+              <?php foreach (admin_pages() as [$path, $label]): ?><a href="<?= e($path) ?>"><?= e($label) ?><?= $path === '/admin/review' && $reviewCount ? ' (' . $reviewCount . ')' : '' ?></a><?php endforeach; ?>
+            </div>
+          </details>
         <?php endif; ?>
         <a href="/account" title="Account"><?= e($user['display_name']) ?></a>
         <form action="/logout" method="post" class="inline"><?= csrf_field() ?><button class="linklike">Log out</button></form>
@@ -83,8 +86,8 @@ $q = $q ?? '';
     <p><a href="/about">About</a> · <a href="/tags">Topics</a> · <a href="/sitemap.xml">Sitemap</a></p>
   </div>
 </footer>
-<?php foreach (['/assets/site.js?v=3', ...($meta['scripts'] ?? [])] as $src): ?>
-<script src="<?= e($src) ?>?v=3" defer></script>
+<?php foreach (['/assets/site.js?v=4', ...($meta['scripts'] ?? [])] as $src): ?>
+<script src="<?= e($src) ?>" defer></script>
 <?php endforeach; ?>
 </body>
 </html>

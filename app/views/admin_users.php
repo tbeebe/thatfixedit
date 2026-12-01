@@ -1,4 +1,4 @@
-<?php /** @var array $users @var ?string $error */ $me = current_user(); ?>
+<?php /** @var array $users @var ?string $error @var array $choices */ $me = current_user(); ?>
 <h1>Manage users</h1>
 <p class="muted">Only these accounts can post. Anyone can read.</p>
 <?php if (show_info()): ?><p class="alert alert-warn"><strong>Internal copy mode is on</strong> (<code>show_info</code> in <code>app/config.php</code>): document imports keep people's names, contact details and customer names, and the private-info scan doesn't flag email addresses or phone numbers. Don't use this on a public site.</p><?php endif; ?>
@@ -56,10 +56,27 @@
             <?= csrf_field() ?><input type="hidden" name="action" value="toggle_test"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
             <button class="linklike" title="Test accounts' fixes are labelled test data, noindexed and left out of the sitemap"><?= $u['is_test_account'] ? 'Unmark test' : 'Mark as test' ?></button>
           </form>
-          <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Delete user <?= e($u['username']) ?>? Their published fixes stay up.">
-            <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-            <button class="linklike danger">Delete</button>
-          </form>
+          <?php $others = array_filter($choices, fn($c) => (int)$c['id'] !== (int)$u['id']); ?>
+          <?php if ($u['fix_count'] > 0): ?>
+          <details>
+            <summary>Hand over fixes</summary>
+            <form method="post" action="/admin/users" class="inline-form js-confirm" data-confirm="Hand over all <?= (int)$u['fix_count'] ?> of <?= e($u['username']) ?>’s fixes?">
+              <?= csrf_field() ?><input type="hidden" name="action" value="transfer"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+              <select name="transfer_to" required aria-label="New owner"><option value="">to…</option><?php foreach ($others as $c): ?><option value="<?= (int)$c['id'] ?>"><?= e($c['display_name']) ?> (<?= e($c['username']) ?>)</option><?php endforeach; ?></select>
+              <button class="btn btn-small">Hand over <?= (int)$u['fix_count'] ?></button>
+            </form>
+          </details>
+          <?php endif; ?>
+          <details>
+            <summary class="danger">Delete</summary>
+            <form method="post" action="/admin/users" class="inline-form js-confirm" data-confirm="Delete user <?= e($u['username']) ?>? This can't be undone.">
+              <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
+              <?php if ($u['fix_count'] > 0): ?>
+              <select name="transfer_to" aria-label="Give their fixes to"><option value="">Keep fixes as “Former contributor”</option><?php foreach ($others as $c): ?><option value="<?= (int)$c['id'] ?>">Give fixes to <?= e($c['display_name']) ?></option><?php endforeach; ?></select>
+              <?php endif; ?>
+              <button class="btn btn-small btn-danger">Delete user</button>
+            </form>
+          </details>
         <?php endif; ?>
       </td>
     </tr>

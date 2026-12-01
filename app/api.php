@@ -258,6 +258,9 @@ function api_fix_fields(array $in, array $base): array
     if (array_key_exists('article', $in)) {
         $data['article'] = trim(str_replace("\r\n", "\n", is_scalar($in['article']) ? (string)$in['article'] : ''));
     }
+    if (array_key_exists('superseded_by', $in)) { // the newer fix that replaces this one; null or 0 clears it
+        $data['superseded_by'] = is_int($in['superseded_by']) ? max(0, $in['superseded_by']) : parse_fix_ref(is_scalar($in['superseded_by']) ? (string)$in['superseded_by'] : '');
+    }
     if (array_key_exists('source_url', $in)) {
         // "" or null clears it; validation (http/https, length) happens in validate_fix_data
         $data['source_url'] = is_scalar($in['source_url']) ? trim((string)$in['source_url']) : '';
@@ -286,7 +289,7 @@ function api_fix_version(array $fix, ?array $form = null): string
     sort($tags);
     return substr(sha1(json_encode([$form['title'], $form['summary'], $tags, $form['ai_used'], $form['kind'],
         $form['kind'] === 'script' ? $form['script'] : null, $form['messages'], $fix['status'], $fix['moderation'],
-        $form['source_url'] ?? '',
+        $form['source_url'] ?? '', (int)($form['superseded_by'] ?? 0),
         ...($form['kind'] === 'article' ? [$form['article']] : []),
         ...(array_key_exists('internal_name', $form) ? [$form['internal_name']] : [])])), 0, 16);
 }
@@ -306,6 +309,8 @@ function api_fix_out(array $fix, array $tags, bool $full, ?array $messages = nul
         'tags' => array_column($tags, 'name'),
         'held_for_review' => $fix['moderation'] === 'held',
         'worked_count' => worked_count((int)$fix['id']),
+        'superseded_by' => !empty($fix['superseded_by']) ? (int)$fix['superseded_by'] : null,
+        'comment_count' => comment_count((int)$fix['id']),
         'source_ref' => $fix['source_ref'] ?? null,
         'source_url' => ($fix['source_url'] ?? null) ?: null,
         'created_at' => iso_date($fix['created_at']),
@@ -497,6 +502,7 @@ function api_update_fix(string $id): never
         && $a['kind'] === $b['kind'] && $a['messages'] == $b['messages']
         && ($a['kind'] !== 'script' || $a['script'] == $b['script'])
         && ($a['kind'] !== 'article' || $a['article'] === $b['article'])
+        && (int)($a['superseded_by'] ?? 0) === (int)($b['superseded_by'] ?? 0)
         && ($a['internal_name'] ?? null) === ($b['internal_name'] ?? null);
     $contentSame = $same($data, clean_fix_data($before));
     if ($contentSame && ($requested === null || $requested === $fix['status'])) {
@@ -504,6 +510,10 @@ function api_update_fix(string $id): never
             'version' => api_fix_version($fix, $before)] + api_fix_out($fix, $tags, false));
     }
 
+    if (array_key_exists('superseded_by', $data) && (int)$data['superseded_by'] !== (int)($fix['superseded_by'] ?? 0)
+        && ($p = superseded_problem((int)$fix['id'], (int)$data['superseded_by']))) {
+        api_error(422, 'Validation failed.', ['errors' => [$p]]);
+    }
     if ($errors = validate_fix_data($data)) {
         api_error(422, 'Validation failed.', ['errors' => $errors]);
     }
@@ -614,6 +624,9 @@ function api_create_fix(): never
         if ($existingId = (int)$st->fetchColumn()) {
             api_update_imported_script($u, find_fix($existingId), $data, $in);
         }
+    }
+    if (array_key_exists('superseded_by', $data) && ($p = superseded_problem(null, (int)$data['superseded_by']))) {
+        api_error(422, 'Validation failed.', ['errors' => [$p]]);
     }
     if ($errors = validate_fix_data($data)) {
         api_error(422, 'Validation failed.', ['errors' => $errors]);

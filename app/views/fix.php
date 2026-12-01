@@ -1,4 +1,5 @@
-<?php /** @var array $fix @var array $messages @var ?array $modFlag @var int $workedCount @var array $workedList @var ?array $myWorked */
+<?php /** @var array $fix @var array $messages @var ?array $modFlag @var int $workedCount @var array $workedList @var ?array $myWorked
+ * @var ?array $replacedBy @var array $replaces @var array $comments @var array $related @var string $commentDraft @var bool $commentAck */
 $isScript = $fix['kind'] === 'script';
 $isArticle = $fix['kind'] === 'article';
 $human = is_human_written($fix['ai_used']); ?>
@@ -32,6 +33,10 @@ $human = is_human_written($fix['ai_used']); ?>
       </div>
     <?php endif; ?>
     <?php if ($fix['is_test']): ?><p class="test-banner">Test data. This page is sample content for testing the site and is hidden from search engines.</p><?php endif; ?>
+    <?php if ($replacedBy): ?>
+      <div class="replaced-bar" role="note"><strong>This has been replaced.</strong> There's a newer fix for this:
+        <a href="<?= e(fix_url($replacedBy)) ?>"><?= e($replacedBy['title']) ?></a></div>
+    <?php endif; ?>
     <h1><?= e($fix['title']) ?></h1>
     <p class="meta">
       <?php foreach ($fix['tags'] as $t): ?><a class="tag" href="/tag/<?= e($t['slug']) ?>"><?= e($t['name']) ?></a><?php endforeach; ?>
@@ -121,6 +126,69 @@ $human = is_human_written($fix['ai_used']); ?>
   </section>
   <?php endif; ?>
   <?php code_tools_end(); ?>
+
+  <?php if ($replaces): ?>
+    <p class="muted small">This replaces: <?= implode(', ', array_map(fn($r) => '<a href="' . e(fix_url($r)) . '">' . e($r['title']) . '</a>', $replaces)) ?></p>
+  <?php endif; ?>
+
+  <?php $live = array_filter($comments, fn($c) => $c['deleted_at'] === null); $me = current_user(); ?>
+  <?php if ($fix['status'] === 'published' || $comments): ?>
+  <section class="comments" id="comments" aria-labelledby="comments-h">
+    <h2 id="comments-h">Comments<?= $live ? ' <span class="muted">(' . count($live) . ')</span>' : '' ?></h2>
+    <?php foreach ($comments as $c): ?>
+      <div class="comment" id="comment-<?= (int)$c['id'] ?>">
+        <?php if ($c['deleted_at'] !== null): ?>
+          <p class="muted small">Comment deleted.</p>
+        <?php else: ?>
+          <div class="comment-head"><strong><?= e($c['author'] ?? 'Former contributor') ?></strong>
+            <span class="muted small"><?= e(fmt_date($c['created_at'])) ?><?= $c['edited_at'] ? ' · edited' : '' ?></span></div>
+          <div class="prose comment-body"><?= md($c['body']) ?></div>
+          <?php if ($me && ((int)$c['user_id'] === (int)$me['id'] || $me['is_admin'])): ?>
+            <div class="comment-actions">
+              <?php if ((int)$c['user_id'] === (int)$me['id']): ?>
+              <details><summary class="linklike small">Edit</summary>
+                <form method="post" action="/fix/<?= (int)$fix['id'] ?>/comments/<?= (int)$c['id'] ?>/edit" class="form">
+                  <?= csrf_field() ?><textarea name="body" rows="4" maxlength="<?= COMMENT_MAX ?>" required><?= e($c['body']) ?></textarea>
+                  <button class="btn btn-small">Save</button>
+                </form></details>
+              <?php endif; ?>
+              <form method="post" action="/fix/<?= (int)$fix['id'] ?>/comments/<?= (int)$c['id'] ?>/delete" class="inline js-confirm" data-confirm="Delete this comment?">
+                <?= csrf_field() ?><button class="linklike danger small">Delete</button>
+              </form>
+            </div>
+          <?php endif; ?>
+        <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
+    <?php if (!$live): ?><p class="muted">No comments yet.</p><?php endif; ?>
+    <?php if ($me): ?>
+      <form method="post" action="/fix/<?= (int)$fix['id'] ?>/comments" class="form comment-form" id="add-comment">
+        <?= csrf_field() ?>
+        <label>Add a comment <small>— a question, a correction, or what was different on your system (Markdown supported)</small>
+          <textarea name="body" rows="4" maxlength="<?= COMMENT_MAX ?>" required><?= e($commentDraft) ?></textarea>
+        </label>
+        <?php if ($commentAck): ?><label class="check"><input type="checkbox" name="ack_sensitive" value="1"> It's OK to post: I've checked it has nothing private in it</label><?php endif; ?>
+        <button class="btn btn-small">Post comment</button>
+      </form>
+    <?php else: ?>
+      <p class="muted"><a href="/login?next=<?= e(rawurlencode(fix_url($fix) . '#add-comment')) ?>">Log in</a> to comment.</p>
+    <?php endif; ?>
+  </section>
+  <?php endif; ?>
+
+  <?php if ($related): ?>
+  <section class="related" aria-labelledby="related-h">
+    <h2 id="related-h">Related fixes</h2>
+    <ul class="related-list">
+      <?php foreach ($related as $r): ?>
+        <li><a href="<?= e(fix_url($r)) ?>"><?= e($r['title']) ?></a>
+          <?php if ($r['kind'] !== 'chat'): ?><span class="badge badge-<?= e($r['kind']) ?>"><?= $r['kind'] === 'script' ? 'Script' : 'Article' ?></span><?php endif; ?>
+          <?php if (!empty($r['worked_count'])): ?><span class="worked-badge">✓ <?= (int)$r['worked_count'] ?></span><?php endif; ?></li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
+  <?php endif; ?>
+
   <?php if ($fix['status'] === 'published' && !can_edit($fix)): ?>
     <p class="report-link">Something wrong with this fix? <a href="/fix/<?= (int)$fix['id'] ?>/report" rel="nofollow">Report it</a></p>
   <?php endif; ?>

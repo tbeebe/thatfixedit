@@ -92,9 +92,18 @@ function page_fix(string $id, string $slug = ''): never
     $sourceUrl = ($fix['source_url'] ?? '') !== '' ? (string)$fix['source_url'] : null;
     track_view($fix);
     $me = current_user();
+    $fix['tags'] ??= tags_for([$fix['id']])[$fix['id']] ?? [];
+    $extra = [
+        'replacedBy' => superseded_target($fix),
+        'replaces' => fixes_replaced_by((int)$fix['id']),
+        'comments' => fix_comments((int)$fix['id']),
+        'related' => $fix['status'] === 'published' ? related_fixes($fix, 5) : [],
+        'commentDraft' => $_SESSION['comment_draft'][(int)$fix['id']] ?? '',
+        'commentAck' => !empty($_SESSION['comment_ack'][(int)$fix['id']]),
+    ];
     render('fix', ['fix' => $fix, 'messages' => $messages, 'modFlag' => $modFlag,
         'workedCount' => worked_count((int)$fix['id']), 'workedList' => worked_list((int)$fix['id'], 10),
-        'myWorked' => $me ? worked_by((int)$fix['id'], (int)$me['id']) : null], [
+        'myWorked' => $me ? worked_by((int)$fix['id'], (int)$me['id']) : null] + $extra, [
         'title'       => $fix['title'],
         'description' => $desc,
         'canonical'   => $sourceUrl ?? url(fix_url($fix)),
@@ -144,6 +153,9 @@ function page_tag(string $slug): never
 {
     $tag = find_tag($slug);
     if (!$tag) {
+        if ($real = tag_alias_target($slug)) { // an alias, or a tag that was renamed or merged
+            redirect('/tag/' . $real['slug'], 301);
+        }
         abort(404);
     }
     $per = (int)config('per_page');
@@ -310,6 +322,7 @@ function fix_form_data(array $fix): array
         'script' => ['code' => (string)$fix['script_code'], 'lang' => (string)$fix['script_lang'], 'name' => (string)$fix['script_name']],
         'article' => (string)($fix['article_body'] ?? ''),
         'source_url' => (string)($fix['source_url'] ?? ''),
+        'superseded_by' => (int)($fix['superseded_by'] ?? 0),
         'messages' => fix_messages((int)$fix['id']),
     ];
 }
@@ -339,6 +352,7 @@ function read_fix_form(): array
         'article' => trim(str_replace("\r\n", "\n", (string)($_POST['article'] ?? ''))),
         'script'  => script_input(['code' => $_POST['script_code'] ?? '', 'lang' => $_POST['script_lang'] ?? '', 'name' => $_POST['script_name'] ?? '']),
         'source_url' => trim((string)($_POST['source_url'] ?? '')),
+        ...(isset($_POST['superseded_by']) ? ['superseded_by' => parse_fix_ref((string)$_POST['superseded_by'])] : []),
         'messages' => [],
     ];
     $roles = (array)($_POST['role'] ?? []);
@@ -479,7 +493,7 @@ function editor(array $form, array $errors, array $warnings, ?array $fix, array 
     render('editor', compact('form', 'errors', 'warnings', 'fix', 'aiPanel', 'import'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
-        'scripts' => ['/assets/editor.js?v=5'],
+        'scripts' => ['/assets/editor.js?v=6'],
     ]);
 }
 
@@ -489,6 +503,19 @@ function handle_fix_post(?array $fix): never
     $user = require_login();
     check_csrf();
     [$data, $errors] = read_fix_form();
+    if (array_key_exists('superseded_by', $data) && (int)$data['superseded_by'] !== (int)($fix['superseded_by'] ?? 0)
+        && ($p = superseded_problem($fix ? (int)$fix['id'] : null, (int)$data['superseded_by']))) {
+        $errors[] = $p;
+    }
+    $newOwner = null;
+    if ($fix && $user['is_admin'] && trim((string)($_POST['owner'] ?? '')) !== '') { // admins can hand a fix to someone else
+        $st = db()->prepare('SELECT id FROM users WHERE username = ?');
+        $st->execute([strtolower(trim((string)$_POST['owner']))]);
+        $newOwner = $st->fetchColumn() ?: null;
+        if (!$newOwner) {
+            $errors[] = 'There\'s no user called "' . trim((string)$_POST['owner']) . '" to hand this fix to.';
+        }
+    }
     $warnings = [];
     $mod = ['action' => 'ok'];
     if (!$errors) {
@@ -512,6 +539,9 @@ function handle_fix_post(?array $fix): never
     $id = save_fix($fix ? (int)$fix['id'] : null, (int)$user['id'], $data);
     if ($fix) {
         audit_fix_saved($fix, $before, $data);
+        if ($newOwner && (int)$newOwner !== (int)$fix['user_id']) {
+            transfer_fix($fix, (int)$newOwner);
+        }
     } else {
         audit('fix.create', "Created \"{$data['title']}\" ({$data['status']})", ['fix_id' => $id, 'details' => ['kind' => $data['kind'], 'status' => $data['status']]]);
     }
@@ -736,7 +766,7 @@ function page_admin_users(?string $error = null): never
         (SELECT MAX(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id) AS key_last_used,
         u.is_test_account, u.allow_ai_import,
         (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
-    render('admin_users', ['users' => $users, 'error' => $error], ['title' => 'Manage users', 'robots' => 'noindex']);
+    render('admin_users', ['users' => $users, 'error' => $error, 'choices' => user_choices()], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
 
 function do_admin_users(): never
@@ -828,9 +858,21 @@ function do_admin_users(): never
             if ($uid === (int)$me['id']) {
                 page_admin_users("You can't delete yourself.");
             }
+            $heir = (int)($_POST['transfer_to'] ?? 0);
+            $moved = $heir && $heir !== $uid ? transfer_fixes($uid, $heir, (int)$me['id']) : 0;
             audit('user.delete', 'Deleted user ' . admin_username($uid), ['target_user_id' => $uid]);
             $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
-            flash('User deleted. Their published fixes remain, credited to "Former contributor".');
+            flash($moved ? "User deleted. Their $moved fix" . ($moved === 1 ? ' was' : 'es were') . ' handed over to ' . admin_username($heir) . '.'
+                : 'User deleted. Their published fixes remain, credited to "Former contributor".');
+            break;
+
+        case 'transfer':
+            $to = (int)($_POST['transfer_to'] ?? 0);
+            if (!$to || $to === $uid) {
+                page_admin_users('Choose who to hand the fixes over to.');
+            }
+            $n = transfer_fixes($uid, $to, (int)$me['id']);
+            flash($n ? "Handed over $n fix" . ($n === 1 ? '' : 'es') . ' from ' . admin_username($uid) . ' to ' . admin_username($to) . '. They\'ve been sent a message.' : 'There were no fixes to hand over.');
             break;
 
         default:

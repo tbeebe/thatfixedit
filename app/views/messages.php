@@ -20,9 +20,13 @@
       <?php if ($m['note']): ?><blockquote class="admin-note"><span>Note from the admin:</span> <?= nl2br(e($m['note'])) ?></blockquote><?php endif; ?>
       <div class="msg-actions">
         <?php if ($m['fix_id'] && $m['fix_slug']): ?>
+          <?php if ($m['kind'] === 'comment'): ?>
+          <a href="<?= e(fix_url(['id' => $m['fix_id'], 'slug' => $m['fix_slug']])) ?>#comments">See the comments</a>
+          <?php else: ?>
           <a href="<?= e(fix_url(['id' => $m['fix_id'], 'slug' => $m['fix_slug']])) ?>">View the fix</a>
           <a href="/fix/<?= (int)$m['fix_id'] ?>/edit">Edit</a>
-        <?php elseif ($m['kind'] !== 'note' && $m['kind'] !== 'removed'): ?>
+          <?php endif; ?>
+        <?php elseif (!in_array($m['kind'], ['note', 'removed', 'comment'], true)): ?>
           <span class="muted">The fix has since been deleted.</span>
         <?php endif; ?>
         <form method="post" action="/messages" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$m['id'] ?>"><button class="linklike">Delete</button></form>

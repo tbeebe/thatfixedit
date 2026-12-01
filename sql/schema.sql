@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS fixes (
     source_url    VARCHAR(500) NULL,               -- "originally published at": canonical URL if first published elsewhere
     body_text     MEDIUMTEXT   NOT NULL,           -- all message text, for full-text search
     status        ENUM('draft','published') NOT NULL DEFAULT 'draft',
+    superseded_by INT UNSIGNED NULL,               -- replaced by this newer fix
     moderation    ENUM('none','held','approved') NOT NULL DEFAULT 'none',  -- held = flagged term, admin must approve
     moderation_terms VARCHAR(500) NULL,            -- terms held for / approved by an admin
     created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -48,7 +49,8 @@ CREATE TABLE IF NOT EXISTS fixes (
     UNIQUE KEY uq_user_source (user_id, source_ref),
     FULLTEXT KEY ft_title (title),
     FULLTEXT KEY ft_all (title, summary, body_text),
-    CONSTRAINT fk_fix_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_fix_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_fix_superseded FOREIGN KEY (superseded_by) REFERENCES fixes(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -123,7 +125,7 @@ CREATE TABLE IF NOT EXISTS user_messages (
     user_id     INT UNSIGNED NOT NULL,                 -- recipient
     sender_id   INT UNSIGNED NULL,                     -- admin who acted; NULL = the site itself
     fix_id      INT UNSIGNED NULL,
-    kind        ENUM('held','approved','rejected','removed','published','unpublished','note') NOT NULL,
+    kind        ENUM('held','approved','rejected','removed','published','unpublished','note','comment') NOT NULL,
     subject     VARCHAR(200) NOT NULL,
     body        TEXT NOT NULL,
     note        TEXT NULL,                             -- the admin's own words, shown quoted
@@ -358,4 +360,36 @@ CREATE TABLE IF NOT EXISTS recognition_sent (
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, period),
     CONSTRAINT fk_recog_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Comments on fixes (logged-in users only). Deleted comments keep their row, blanked.
+CREATE TABLE IF NOT EXISTS fix_comments (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    fix_id      INT UNSIGNED NOT NULL,
+    user_id     INT UNSIGNED NULL,
+    body        TEXT         NOT NULL,                    -- Markdown
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    edited_at   DATETIME     NULL,
+    deleted_at  DATETIME     NULL,
+    deleted_by  INT UNSIGNED NULL,
+    KEY idx_fix (fix_id, id),
+    KEY idx_user (user_id),
+    CONSTRAINT fk_comment_fix FOREIGN KEY (fix_id) REFERENCES fixes(id) ON DELETE CASCADE,
+    CONSTRAINT fk_comment_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Search synonyms: each row is a group of words that mean the same ("k8s, kubernetes").
+CREATE TABLE IF NOT EXISTS search_synonyms (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    terms       VARCHAR(500) NOT NULL,                    -- comma-separated, lower-case
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tag aliases: tagging with the alias uses the real tag; /tag/<alias> redirects to it.
+CREATE TABLE IF NOT EXISTS tag_aliases (
+    alias_slug  VARCHAR(80)  NOT NULL PRIMARY KEY,
+    tag_id      INT UNSIGNED NOT NULL,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_tag (tag_id),
+    CONSTRAINT fk_alias_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

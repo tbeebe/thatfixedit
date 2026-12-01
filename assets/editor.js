@@ -129,3 +129,33 @@
     body.dispatchEvent(new Event('input', { bubbles: true }));
   });
 })();
+
+// New fixes: while the title is typed, show similar existing fixes (avoid duplicates).
+(function () {
+  'use strict';
+  var box = document.getElementById('similar-fixes');
+  var title = document.querySelector('input[name="title"]');
+  if (!box || !title || !window.fetch) return;
+  var timer = null, last = '';
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  title.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var q = title.value.trim();
+      if (q.length < 12 || q === last) { if (q.length < 12) box.hidden = true; return; }
+      last = q;
+      fetch('/api/public/fixes?limit=5&q=' + encodeURIComponent(q), { credentials: 'omit' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !d.fixes || !d.fixes.length || title.value.trim() !== q) { box.hidden = true; return; }
+          box.innerHTML = '<strong>Similar fixes already here.</strong> If one covers it, add to it (or confirm it worked) instead of posting a duplicate:<ul>'
+            + d.fixes.map(function (f) {
+              return '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.title) + '</a>'
+                + (f.worked_count ? ' <span class="worked-badge">✓ ' + f.worked_count + '</span>' : '') + '</li>';
+            }).join('') + '</ul>';
+          box.hidden = false;
+        })
+        .catch(function () {});
+    }, 800);
+  });
+})();

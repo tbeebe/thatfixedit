@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.internal_name, f.summary, f.ai_used, f.kind, f.script_lang, f.source_url, f.status, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test,
+const FIX_LIST_COLS = 'f.id, f.slug, f.title, f.internal_name, f.summary, f.ai_used, f.kind, f.script_lang, f.source_url, f.status, f.superseded_by, f.moderation, f.published_at, f.updated_at, f.user_id, u.display_name AS author, COALESCE(u.is_test_account, 0) AS is_test,
     (SELECT COUNT(*) FROM fix_confirmations c WHERE c.fix_id = f.id) AS worked_count';
 
 function fix_url(array $f): string
@@ -74,11 +74,21 @@ const FT_STOPWORDS = ['a', 'about', 'an', 'are', 'as', 'at', 'be', 'by', 'com', 
 function ft_all_terms_query(string $q): string
 {
     preg_match_all('/[\p{L}\p{N}_]+/u', strtolower($q), $m);
+    $syn = synonyms_in($q); // a word with synonyms may match any of them: +(k8s* kubernetes*)
     $terms = [];
     foreach ($m[0] as $w) {
-        if (strlen($w) >= 3 && !in_array($w, FT_STOPWORDS, true)) {
-            $terms[$w] = '+' . $w . '*';
+        $alts = [];
+        foreach ([$w, ...($syn[$w] ?? [])] as $t) {
+            if (str_contains($t, ' ')) {
+                $alts[] = '"' . str_replace('"', '', $t) . '"';
+            } elseif (strlen($t) >= 3 && !in_array($t, FT_STOPWORDS, true) && preg_match('/^[\p{L}\p{N}_]+$/u', $t)) {
+                $alts[] = $t . '*';
+            }
         }
+        if (!$alts || (strlen($w) < 3 && !isset($syn[$w])) || in_array($w, FT_STOPWORDS, true) && !isset($syn[$w])) {
+            continue;
+        }
+        $terms[$w] = count($alts) === 1 ? '+' . $alts[0] : '+(' . implode(' ', $alts) . ')';
     }
     return implode(' ', array_slice($terms, 0, 12));
 }
@@ -101,13 +111,15 @@ const SEARCH_FILTERS = [
 function search_fixes(string $q, int $limit, int $offset, string $show = ''): array
 {
     $pdo = db();
+    $raw = $q;
+    $q = search_expand($q); // add synonyms ("k8s" also finds "kubernetes")
     $filter = isset(SEARCH_FILTERS[$show]) ? ' AND ' . SEARCH_FILTERS[$show][1] : '';
     $st = $pdo->prepare("SELECT COUNT(*) FROM fixes f WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)$filter");
     $st->execute([$q]);
     $total = (int)$st->fetchColumn();
 
     if ($total > 0) {
-        $all = ft_all_terms_query($q);
+        $all = ft_all_terms_query($raw);
         $allTotal = 0;
         $allExpr = '0';
         $params = [];
@@ -125,13 +137,13 @@ function search_fixes(string $q, int $limit, int $offset, string $show = ''): ar
                  + MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)) AS score
             FROM fixes f LEFT JOIN users u ON u.id = f.user_id
             WHERE f.status = 'published' AND MATCH(f.title, f.summary, f.body_text) AGAINST (? IN NATURAL LANGUAGE MODE)$filter
-            ORDER BY has_all DESC, score DESC, f.published_at DESC LIMIT ? OFFSET ?");
+            ORDER BY has_all DESC, (f.superseded_by IS NULL) DESC, score DESC, f.published_at DESC LIMIT ? OFFSET ?");
         $st->execute([...$params, $q, $q, $q, $limit, $offset]);
         return [attach_tags($st->fetchAll()), $total, $allTotal];
     }
 
     // Fallback: every term must appear somewhere (handles "7.2", "lp", etc.)
-    $terms = array_slice(array_filter(preg_split('/\s+/', $q) ?: [], fn($t) => $t !== ''), 0, 8);
+    $terms = array_slice(array_filter(preg_split('/\s+/', $raw) ?: [], fn($t) => $t !== ''), 0, 8);
     if (!$terms) {
         return [[], 0, 0];
     }
@@ -197,7 +209,7 @@ function parse_tags(string $raw): array
         $t = char_cut($t, 50);
         $out[slugify($t, 60)] = $t;
     }
-    return array_slice($out, 0, 10, true);
+    return array_slice(tags_resolve_aliases($out), 0, 10, true); // "k8s" → the "kubernetes" tag, if that's an alias
 }
 
 /**
@@ -239,6 +251,9 @@ function save_fix(?int $id, int $userId, array $data): int
                 script_code = ?, article_body = ?, body_text = ?, status = ?, source_url = ?,' . ($hasInternal ? ' internal_name = ?,' : '') . '
                 published_at = ' . ($publish ? 'COALESCE(published_at, NOW())' : 'published_at') . ' WHERE id = ?');
             $st->execute([...$cols, $sourceUrl, ...($hasInternal ? [$internal] : []), $id]);
+            if (array_key_exists('superseded_by', $data)) { // "replaced by": only the editor and API set it
+                $pdo->prepare('UPDATE fixes SET superseded_by = ? WHERE id = ?')->execute([(int)$data['superseded_by'] ?: null, $id]);
+            }
             $pdo->prepare('DELETE FROM messages WHERE fix_id = ?')->execute([$id]);
             $pdo->prepare('DELETE FROM fix_tags WHERE fix_id = ?')->execute([$id]);
         }

@@ -41,6 +41,9 @@ $routes = [
     ['GET',  '#^/fix/(\d+)/code/(\d+)(?:/[A-Za-z0-9._-]*)?$#', 'do_code_download'],
     ['POST', '#^/fix/(\d+)/report$#',         'do_report'],
     ['POST', '#^/fix/(\d+)/worked$#',         'do_worked'],
+    ['POST', '#^/fix/(\d+)/comments$#',       'do_comment'],
+    ['POST', '#^/fix/(\d+)/comments/(\d+)/edit$#',   'do_comment_edit'],
+    ['POST', '#^/fix/(\d+)/comments/(\d+)/delete$#', 'do_comment_delete'],
     ['GET',  '#^/fix/(\d+)/history$#',        'page_fix_history'],
     ['GET',  '#^/fix/(\d+)/history/(\d+)$#',  'page_fix_revision'],
     ['POST', '#^/fix/(\d+)/history/(\d+)/restore$#', 'do_fix_restore'],
@@ -58,7 +61,14 @@ $routes = [
     ['GET',  '#^/admin/review$#',             'page_admin_review'],
     ['POST', '#^/admin/review$#',             'do_admin_review'],
     ['GET',  '#^/admin/users$#',              'page_admin_users'],
+    ['GET',  '#^/admin$#',                    'page_admin'],
     ['GET',  '#^/admin/audit$#',              'page_admin_audit'],
+    ['GET',  '#^/admin/tags$#',               'page_admin_tags'],
+    ['POST', '#^/admin/tags$#',               'do_admin_tags'],
+    ['GET',  '#^/admin/synonyms$#',           'page_admin_synonyms'],
+    ['POST', '#^/admin/synonyms$#',           'do_admin_synonyms'],
+    ['GET',  '#^/admin/backup$#',             'page_admin_backup'],
+    ['POST', '#^/admin/backup$#',             'do_admin_backup'],
     ['GET',  '#^/admin/analytics$#',          'page_admin_analytics'],
     ['POST', '#^/admin/users$#',              'do_admin_users'],
 
@@ -87,6 +97,7 @@ $routes = [
     ['GET',  '#^/api/fixes/(\d+)/revisions$#', 'api_fix_revisions'],
     ['GET',  '#^/api/fixes/(\d+)/revisions/(\d+)$#', 'api_fix_revision'],
     ['POST', '#^/api/fixes/(\d+)/worked$#',   'api_worked_add'],
+    ['POST', '#^/api/fixes/(\d+)/comments$#', 'api_comment_add'],
     ['DELETE', '#^/api/fixes/(\d+)/worked$#', 'api_worked_remove'],
 ];
 

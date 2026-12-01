@@ -34,3 +34,55 @@
     });
   });
 })();
+
+// Fill-in placeholders: {{name}} in a code block becomes a box to fill in; the block (and Copy) use the
+// values. Values are shared by every block on the page and remembered in this browser.
+(function () {
+  'use strict';
+  var RE = /\{\{\s*([A-Za-z][A-Za-z0-9_.-]{0,40})\s*\}\}/g;
+  var codes = [];
+  var values = {};
+  function load(name) { try { return localStorage.getItem('tfi-ph-' + name) || ''; } catch (e) { return ''; } }
+  function save(name, v) { try { if (v) { localStorage.setItem('tfi-ph-' + name, v); } else { localStorage.removeItem('tfi-ph-' + name); } } catch (e) {} }
+  function render() {
+    codes.forEach(function (c) {
+      c.textContent = c.getAttribute('data-tpl').replace(RE, function (m, n) { return values[n] ? values[n] : m; });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.ph-input'), function (i) {
+      if (document.activeElement !== i && i.value !== (values[i.name] || '')) i.value = values[i.name] || '';
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.prose .code code'), function (code) {
+    var text = code.textContent, names = [], m;
+    RE.lastIndex = 0;
+    while ((m = RE.exec(text)) !== null) { if (names.indexOf(m[1]) < 0) names.push(m[1]); }
+    if (!names.length) return;
+    code.setAttribute('data-tpl', text);
+    codes.push(code);
+    var panel = document.createElement('div');
+    panel.className = 'ph-panel';
+    var title = document.createElement('span');
+    title.className = 'ph-title';
+    title.textContent = 'Fill in:';
+    panel.appendChild(title);
+    names.forEach(function (n) {
+      if (!(n in values)) values[n] = load(n);
+      var label = document.createElement('label');
+      var span = document.createElement('span');
+      span.textContent = n;
+      var input = document.createElement('input');
+      input.className = 'ph-input'; input.name = n; input.value = values[n]; input.spellcheck = false;
+      input.autocomplete = 'off'; input.placeholder = n;
+      input.addEventListener('input', function () { values[n] = input.value.trim(); save(n, values[n]); render(); });
+      label.appendChild(span); label.appendChild(input);
+      panel.appendChild(label);
+    });
+    var note = document.createElement('span');
+    note.className = 'ph-note';
+    note.textContent = 'Copy uses these values; downloads keep the {{placeholders}}.';
+    panel.appendChild(note);
+    var box = code.closest('.code');
+    box.parentNode.insertBefore(panel, box);
+  });
+  if (codes.length) render();
+})();

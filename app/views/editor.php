@@ -84,6 +84,7 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
     <input name="title" value="<?= e($form['title']) ?>" maxlength="200" required
            placeholder="How do I change the driver used by an AIX 7.2 print queue?">
   </label>
+  <?php if (!$fix): ?><div id="similar-fixes" class="similar-fixes" hidden aria-live="polite"></div><?php endif; ?>
 
   <?php if (show_info()): ?>
   <label>Internal name <small>— optional: customer, project or ticket, e.g. “Acme Corp – payroll migration (case 48213)”. Internal copy only.</small>
@@ -107,6 +108,20 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
   <label>Originally published at <small>— optional: if this was first posted elsewhere, paste the original URL. It’s shown as a credit link and tells search engines the original is the canonical copy.</small>
     <input name="source_url" type="url" value="<?= e($form['source_url'] ?? '') ?>" maxlength="500" placeholder="https://example.com/original-post" inputmode="url" autocomplete="off">
   </label>
+
+  <?php if ($fix): ?>
+  <div class="form-row">
+    <label>Replaced by <small>— if a newer fix supersedes this one, its number or web address. Readers are pointed to it and this one ranks lower in search.</small>
+      <input name="superseded_by" value="<?= !empty($form['superseded_by']) && (int)$form['superseded_by'] > 0 ? (int)$form['superseded_by'] : '' ?>" placeholder="e.g. 1234 or <?= e(url('/fix/1234')) ?>" autocomplete="off">
+    </label>
+    <?php if (!empty(current_user()['is_admin'])): ?>
+    <label>Hand over to <small>— admins: username of the new owner (currently <?= e($fix['author'] ?? 'nobody') ?>)</small>
+      <input name="owner" value="" list="user-list" placeholder="username" autocomplete="off">
+      <datalist id="user-list"><?php foreach (user_choices() as $uc): ?><option value="<?= e($uc['username']) ?>"><?= e($uc['display_name']) ?></option><?php endforeach; ?></datalist>
+    </label>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
 
   <fieldset class="article-edit" data-kind="article">
     <legend>Article</legend>
