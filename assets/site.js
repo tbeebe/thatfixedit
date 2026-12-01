@@ -69,7 +69,7 @@
       if (!(n in values)) values[n] = load(n);
       var label = document.createElement('label');
       var span = document.createElement('span');
-      span.textContent = n;
+      span.textContent = n; span.title = n;
       var input = document.createElement('input');
       input.type = 'text'; input.className = 'ph-input'; input.name = n; input.value = values[n]; input.spellcheck = false;
       input.autocomplete = 'off'; input.placeholder = n;

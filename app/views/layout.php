@@ -31,7 +31,7 @@ $q = $q ?? '';
 <?php endif; ?>
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=27">
+<link rel="stylesheet" href="/assets/style.css?v=28">
 <?php if (!empty($meta['jsonld'])): ?>
 <script type="application/ld+json"><?= json_encode($meta['jsonld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php endif; ?>
@@ -92,7 +92,7 @@ $q = $q ?? '';
     <p><a href="/about">About</a><?php if ($canRead): ?> · <a href="/tags">Topics</a><?php endif; ?><?php if (!auth_only()): ?> · <a href="/sitemap.xml">Sitemap</a><?php endif; ?></p>
   </div>
 </footer>
-<?php foreach (['/assets/site.js?v=6', ...($meta['scripts'] ?? [])] as $src): ?>
+<?php foreach (['/assets/site.js?v=7', ...($meta['scripts'] ?? [])] as $src): ?>
 <script src="<?= e($src) ?>" defer></script>
 <?php endforeach; ?>
 </body>
