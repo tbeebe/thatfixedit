@@ -17,6 +17,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
 > - **Base URL:** use your install's address (its `base_url` setting) wherever this file says `https://thatfixedit.info`.
 > - **Accounts:** there's no sign-up page. An admin creates accounts at `/admin/users` on the site, or on the server with `php bin/create-user.php <username> "Display Name"`. Each user then logs in and generates their own key ([section 1](#1-getting-an-api-key)).
 > - **HTTPS:** if `base_url` starts with `https://`, the API refuses requests over plain HTTP (`403`, `"code": "https_required"`). Serving HTTPS is up to you: a TLS certificate on your web server, or a proxy such as Cloudflare in front of it. If Apache gets plain HTTP from a proxy, list the proxy in `trusted_proxies` so the app can tell the original request was HTTPS.
+> - **Members-only by default:** a new install has `'auth_only' => true`, so reading needs an account and the public read API and MCP server need a key. Set it to `false` for a public site.
 > - **Webhooks:** add `bin/deliver-webhooks.php` to cron (every minute) so failed deliveries are retried.
 > - **Cloudflare:** the `User-Agent` block (`error code: 1010`) described below only happens on thatfixedit.info, or on your install if you put it behind Cloudflare too. Send a descriptive `User-Agent` anyway.
 
@@ -738,7 +739,7 @@ function verify(secret, headers, rawBody) {   // rawBody: the Buffer as received
 <a id="public-read-api"></a>
 ### Public read API (no key)
 
-Published fixes can be read as JSON by anyone: no account, no key. Use it for search tools, aggregators, browser extensions, bots that answer questions, or a local copy. It returns exactly what the site shows the public: **published fixes only**, never drafts or fixes held for review, and no test data.
+Published fixes can be read as JSON by anyone: no account, no key. **Except on a members-only site** (the default for new installs, `auth_only`): there these endpoints need an API key like the rest of the API, and return `401` without one. Use it for search tools, aggregators, browser extensions, bots that answer questions, or a local copy. It returns exactly what the site shows the public: **published fixes only**, never drafts or fixes held for review, and no test data.
 
 - **No authentication.** Don't send your API key to these endpoints; it isn't needed and isn't checked.
 - **Rate limit:** 60 requests per minute per IP address. Every response has `X-RateLimit-Limit` and `X-RateLimit-Remaining`; over the limit you get `429` with `"code": "rate_limited"` and a `Retry-After` header (seconds).
@@ -834,7 +835,7 @@ claude mcp add --transport http thatfixedit https://thatfixedit.info/mcp \
   --header "Authorization: Bearer $THATFIXEDIT_API_KEY"
 ```
 
-The key is optional: without one, the read-only tools work (rate-limited like the [public read API](#public-read-api)). Give the assistant its own key, created on the Account page, so you can revoke it separately.
+The key is optional on a public site: without one, the read-only tools work (rate-limited like the [public read API](#public-read-api)). On a members-only site (`auth_only`, the default for new installs) a key is required. Give the assistant its own key, created on the Account page, so you can revoke it separately.
 
 **Tools**
 

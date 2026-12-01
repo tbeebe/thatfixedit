@@ -76,6 +76,13 @@ private-info scan, hate-speech filter and draft/publish rules all still apply.
 - **Templates:** articles can start from an incident postmortem, runbook or how-to template. Add your own, or remove the built-in
   ones, with `templates` in `app/config.php` (see `app/templates.php`).
 
+## Public or members-only
+
+By default only logged-in users can read the library (`'auth_only' => true`): fix, search, topic and contributor pages send visitors
+to log in, search engines are kept out (robots.txt, no sitemap), and the public read API and the MCP server need an API key. Set
+`'auth_only' => false` in `app/config.php`, or switch off **Only logged-in users can read** in Site settings, to make it a public
+site that anyone can read and search engines can index.
+
 ## Site settings
 
 **Admin → Site settings** (`/admin/settings`) is a front end to `app/config.php`: site name, tagline, fixes per page, the content
