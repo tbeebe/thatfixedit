@@ -272,7 +272,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     user_id         INT UNSIGNED NULL,
     username        VARCHAR(50)  NULL,
     ip              VARCHAR(45)  NULL,
-    via             ENUM('web','api','cli','system') NOT NULL DEFAULT 'web',
+    via             ENUM('web','api','mcp','cli','system') NOT NULL DEFAULT 'web',
     action          VARCHAR(50)  NOT NULL,                -- e.g. fix.update, user.delete, key.create
     fix_id          INT UNSIGNED NULL,
     target_user_id  INT UNSIGNED NULL,
@@ -304,7 +304,7 @@ CREATE TABLE IF NOT EXISTS fix_revisions (
     rev         INT UNSIGNED NOT NULL,
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     user_id     INT UNSIGNED NULL,
-    via         ENUM('web','api','cli','system') NOT NULL DEFAULT 'web',
+    via         ENUM('web','api','mcp','cli','system') NOT NULL DEFAULT 'web',
     note        VARCHAR(200) NULL,                        -- e.g. "Restored version 3", "Before history was kept"
     status      ENUM('draft','published') NOT NULL,
     content     LONGTEXT     NOT NULL,

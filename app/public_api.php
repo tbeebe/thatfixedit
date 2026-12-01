@@ -18,6 +18,9 @@ const PUBLIC_API_MAX_LIMIT = 50;
 
 function public_json(array $data, int $code = 200, int $maxAge = 60): never
 {
+    if (!empty($GLOBALS['api_capture'])) {
+        throw new ApiCapture($data, $code);
+    }
     http_response_code($code);
     header('Content-Type: application/json; charset=utf-8');
     header('Access-Control-Allow-Origin: *');

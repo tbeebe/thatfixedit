@@ -121,7 +121,7 @@ function audit_filters(): array
         $where[] = 'a.created_at <= ?';
         $params[] = $f['to'] . ' 23:59:59';
     }
-    if (in_array($f['via'], ['web', 'api', 'cli', 'system'], true)) {
+    if (in_array($f['via'], ['web', 'api', 'mcp', 'cli', 'system'], true)) {
         $where[] = 'a.via = ?';
         $params[] = $f['via'];
     }

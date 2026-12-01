@@ -5,7 +5,7 @@
 </div>
 <p class="lead"><?= e($r['data']['title'] ?? $fix['title']) ?></p>
 <p class="muted">Saved <?= e(fmt_date($r['created_at'])) ?> at <?= e(date('H:i', strtotime($r['created_at']))) ?>
-  by <?= e($r['by_name'] ?? 'unknown') ?><?= $r['via'] === 'api' ? ' through the API' : '' ?> · <?= $r['status'] === 'published' ? 'Live' : 'Draft' ?>
+  by <?= e($r['by_name'] ?? 'unknown') ?><?= $r['via'] === 'api' ? ' through the API' : ($r['via'] === 'mcp' ? ' through an AI assistant (MCP)' : '') ?> · <?= $r['status'] === 'published' ? 'Live' : 'Draft' ?>
   <?= $r['note'] ? ' · ' . e($r['note']) : '' ?></p>
 
 <?php if ((int)$r['rev'] !== $latest): ?>

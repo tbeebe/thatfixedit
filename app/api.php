@@ -7,8 +7,42 @@ declare(strict_types=1);
  * (X-API-Key: tfi_... is also accepted.)
  */
 
+/**
+ * Thrown instead of sending a response while an API handler runs inside another request (the MCP
+ * server calls the API handlers this way, so every rule is applied exactly as for the REST API).
+ */
+final class ApiCapture extends Exception
+{
+    public function __construct(public readonly array $data, public readonly int $status)
+    {
+        parent::__construct('captured API response', $status);
+    }
+}
+
+/** Run an API handler and return [HTTP status, response] instead of sending it. $body replaces the JSON body. */
+function api_capture(callable $handler, array $args = [], array $query = [], ?array $body = null): array
+{
+    $saved = [$_GET, $GLOBALS['api_capture'] ?? false, $GLOBALS['api_body_override'] ?? null];
+    $_GET = $query;
+    $GLOBALS['api_capture'] = true;
+    $GLOBALS['api_body_override'] = $body ?? [];
+    try {
+        $handler(...$args);
+        return [500, ['error' => 'The handler returned without a response.']];
+    } catch (ApiCapture $c) {
+        return [$c->status, $c->data];
+    } finally {
+        [$_GET, $GLOBALS['api_capture'], $GLOBALS['api_body_override']] = $saved;
+        header_remove('Location');           // a handler's Location header would turn the real response into a redirect
+        header_remove('WWW-Authenticate');
+    }
+}
+
 function json_out(array $data, int $code = 200): never
 {
+    if (!empty($GLOBALS['api_capture'])) {
+        throw new ApiCapture($data, $code);
+    }
     if (!empty($GLOBALS['api_idem'])) {
         // Idempotency-Key: remember a successful response so a retry replays it; after any
         // error, forget the key so a retry (e.g. after fixing a validation problem) runs again.
@@ -81,7 +115,7 @@ function api_user(): array
         header('WWW-Authenticate: Bearer realm="thatfixedit", error="invalid_token"');
         api_error(401, 'Invalid or revoked API key.');
     }
-    $GLOBALS['audit_via'] = 'api'; // audit log and version history: this request came through the API, as this user
+    $GLOBALS['audit_via'] = $GLOBALS['audit_via_override'] ?? 'api'; // audit log and version history: how and as whom
     $GLOBALS['audit_user'] = $u;
     return $u;
 }
@@ -152,6 +186,9 @@ const API_MAX_BODY_BYTES = 3_000_000;
 
 function api_json_body(): array
 {
+    if (!empty($GLOBALS['api_capture'])) {
+        return $GLOBALS['api_body_override'] ?? [];
+    }
     if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') === false) {
         api_error(415, 'Send the body as JSON with "Content-Type: application/json".');
     }

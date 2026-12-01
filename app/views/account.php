@@ -91,6 +91,14 @@
     <p>Full details for developers: <a href="https://github.com/tbeebe/thatfixedit/blob/main/docs/API.md" rel="noopener">API reference</a>.</p>
   </details>
 
+  <h2 id="mcp">Use it from an AI assistant (MCP)</h2>
+  <p class="muted">Let Claude Code, Claude Desktop or another MCP client search the fixes here before solving a problem, and save new
+    solutions as drafts for you to review. Create a key above for it, then add the server. For Claude Code:</p>
+  <div class="code"><pre><code>claude mcp add --transport http <?= e(preg_replace('/[^a-z0-9]+/', '-', strtolower((string)config('site_name')))) ?> <?= e(url('/mcp')) ?> \
+  --header "Authorization: Bearer YOUR_KEY"</code></pre></div>
+  <p class="muted small">Other clients: server URL <code><?= e(url('/mcp')) ?></code> (Streamable HTTP), header <code>Authorization: Bearer YOUR_KEY</code>.
+    Without a key it can still search and read. <a href="https://github.com/tbeebe/thatfixedit/blob/main/docs/API.md#mcp-server" rel="noopener">What it can do</a>.</p>
+
   <h2 id="webhook">Webhook</h2>
   <p class="muted">Get notified instead of polling: every new message to you (a fix held for review, approved, not approved, removed,
     published or unpublished by an admin, or a note from an admin) is sent to this URL as JSON, signed with your secret.

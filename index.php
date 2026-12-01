@@ -5,6 +5,7 @@ require __DIR__ . '/app/bootstrap.php';
 require APP_DIR . '/controllers.php';
 require APP_DIR . '/api.php';
 require APP_DIR . '/public_api.php';
+require APP_DIR . '/mcp.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -65,6 +66,9 @@ $routes = [
     ['GET',  '#^/api/public/fixes/(\d+)$#',   'public_get_fix'],
     ['GET',  '#^/api/public/tags$#',          'public_tags'],
     ['GET',  '#^/api/openapi\.json$#',        'public_openapi'],
+    ['POST', '#^/mcp$#',                      'mcp_handle'],
+    ['GET',  '#^/mcp$#',                      'mcp_handle'],
+    ['DELETE', '#^/mcp$#',                    'mcp_handle'],
 
     ['GET',  '#^/api/me$#',                   'api_me'],
     ['GET',  '#^/api/webhook$#',              'api_webhook_get'],

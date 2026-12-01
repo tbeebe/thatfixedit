@@ -13,7 +13,7 @@
     <?php endforeach; ?>
   </select>
   <input name="fix" value="<?= e($f['fix']) ?>" placeholder="Fix ID" inputmode="numeric" aria-label="Fix ID" size="7">
-  <select name="via" aria-label="Via"><option value="">Web, API or CLI</option><?php foreach (['web' => 'Web', 'api' => 'API', 'cli' => 'CLI', 'system' => 'System'] as $k => $l): ?><option value="<?= $k ?>" <?= $f['via'] === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
+  <select name="via" aria-label="Via"><option value="">Any source</option><?php foreach (['web' => 'Web', 'api' => 'API', 'mcp' => 'MCP (AI assistant)', 'cli' => 'CLI', 'system' => 'System'] as $k => $l): ?><option value="<?= $k ?>" <?= $f['via'] === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
   <label class="small">From <input type="date" name="from" value="<?= e($f['from']) ?>"></label>
   <label class="small">To <input type="date" name="to" value="<?= e($f['to']) ?>"></label>
   <input name="q" value="<?= e($f['q']) ?>" placeholder="Text" aria-label="Text">
@@ -33,7 +33,7 @@
       <td><?= e($r['summary']) ?>
         <?php if ($r['fix_id']): ?> <span class="small"><?= $r['fix_slug'] !== null ? '<a href="' . e(fix_url(['id' => $r['fix_id'], 'slug' => $r['fix_slug']])) . '">#' . (int)$r['fix_id'] . '</a>' : '#' . (int)$r['fix_id'] . ' (deleted)' ?> · <a href="/admin/audit?fix=<?= (int)$r['fix_id'] ?>">its log</a></span><?php endif; ?>
         <?php if ($r['details']): ?><details class="small"><summary>Details</summary><pre><?= e(json_encode(json_decode($r['details'], true), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></pre></details><?php endif; ?></td>
-      <td><?= e(strtoupper($r['via']) === 'API' ? 'API' : ucfirst($r['via'])) ?></td>
+      <td><?= e(in_array($r['via'], ['api', 'mcp'], true) ? strtoupper($r['via']) : ucfirst($r['via'])) ?></td>
       <td class="muted small"><?= e($r['ip'] ?? '') ?></td>
     </tr>
   <?php endforeach; ?>

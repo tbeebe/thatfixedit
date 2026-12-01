@@ -16,7 +16,7 @@
     <tr>
       <td><a href="/fix/<?= (int)$fix['id'] ?>/history/<?= (int)$r['rev'] ?>">Version <?= (int)$r['rev'] ?></a><?= $i === 0 ? ' <span class="badge badge-ok">current</span>' : '' ?></td>
       <td><?= e(fmt_date($r['created_at'])) ?> <span class="muted small"><?= e(date('H:i', strtotime($r['created_at']))) ?></span></td>
-      <td><?= e($r['by_name'] ?? '—') ?><?= $r['via'] !== 'web' ? ' <span class="muted small">(' . e($r['via'] === 'api' ? 'API' : $r['via']) . ')</span>' : '' ?></td>
+      <td><?= e($r['by_name'] ?? '—') ?><?= $r['via'] !== 'web' ? ' <span class="muted small">(' . e(in_array($r['via'], ['api', 'mcp'], true) ? strtoupper($r['via']) : $r['via']) . ')</span>' : '' ?></td>
       <td><?= $r['status'] === 'published' ? 'Live' : 'Draft' ?></td>
       <td class="muted"><?= e($r['note'] ?? '') ?></td>
       <td><?php if ($i > 0): ?><a href="/fix/<?= (int)$fix['id'] ?>/history/<?= (int)$revs[0]['rev'] ?>?compare=<?= (int)$r['rev'] ?>">Compare with current</a><?php endif; ?></td>
