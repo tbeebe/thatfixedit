@@ -184,6 +184,9 @@ function page_about(): never
 
 function page_sitemap(): never
 {
+    if (auth_only()) {
+        abort(404); // nothing here is public
+    }
     header('Content-Type: application/xml; charset=utf-8');
     $rows = sitemap_fixes(); // test-data fixes are left out
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
@@ -204,8 +207,8 @@ function page_robots(): never
 {
     header('Content-Type: text/plain; charset=utf-8');
     echo "User-agent: *\n";
-    if (is_test_site()) {
-        echo "Disallow: /\n"; // staging site
+    if (is_test_site() || auth_only()) {
+        echo "Disallow: /\n"; // staging site, or a library only logged-in people can read
         exit;
     }
     foreach (['/login', '/logout', '/submit', '/my', '/account', '/admin/', '/search', '/api/'] as $p) {
@@ -493,7 +496,7 @@ function editor(array $form, array $errors, array $warnings, ?array $fix, array 
     render('editor', compact('form', 'errors', 'warnings', 'fix', 'aiPanel', 'import'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
-        'scripts' => ['/assets/editor.js?v=6'],
+        'scripts' => ['/assets/editor.js?v=7'],
     ]);
 }
 
@@ -1104,7 +1107,7 @@ function do_code_download(string $id, string $n): never
     header('Content-Length: ' . strlen($body));
     header("Content-Security-Policy: default-src 'none'; sandbox");
     header('X-Robots-Tag: noindex, nofollow');
-    header('Cache-Control: ' . ($fix['status'] === 'published' ? 'public, max-age=300' : 'private, no-store'));
+    header('Cache-Control: ' . ($fix['status'] === 'published' && !auth_only() ? 'public, max-age=300' : 'private, no-store'));
     track_download((int)$fix['id']);
     echo $body;
     exit;

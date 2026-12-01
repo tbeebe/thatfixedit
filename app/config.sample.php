@@ -6,6 +6,10 @@ return [
     'tagline'   => 'Real technical fixes, worked out with AI, shared for everyone.',
     'base_url'  => 'https://thatfixedit.info',   // no trailing slash
 
+    // Who can read: true (default) = only logged-in users; the whole library is private, search engines are kept
+    // out, and the public API / MCP server need an API key. false = anyone can read and search (a public site).
+    'auth_only' => true,
+
     // 'production' or 'test'. 'test' = staging: every page noindex, robots.txt
     // disallows everything, and a "Test site" banner is shown.
     'environment' => 'production',

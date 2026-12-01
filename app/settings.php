@@ -26,6 +26,10 @@ function site_setting_defs(): array
             'per_page' => ['type' => 'int', 'label' => 'Fixes per page', 'min' => 5, 'max' => 100, 'default' => 20,
                 'help' => 'On the home page and tag pages.'],
         ],
+        'Access' => [
+            'auth_only' => ['type' => 'bool', 'label' => 'Only logged-in users can read', 'default' => true,
+                'help' => 'On: every fix, search and topic page needs a login, search engines are kept out, and the public API and MCP server need an API key. Off: anyone can read and search, and search engines can index the published fixes.'],
+        ],
         'Content' => [
             'content_license' => ['type' => 'license', 'label' => 'Licence for published fixes',
                 'default' => ['name' => 'CC BY 4.0', 'url' => 'https://creativecommons.org/licenses/by/4.0/'],

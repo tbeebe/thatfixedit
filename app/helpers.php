@@ -7,6 +7,20 @@ function config(string $key, mixed $default = null): mixed
 }
 
 /**
+ * Logged-in only (config 'auth_only', default on): reading fixes needs an account. Off ('auth_only' => false)
+ * makes the library public: anyone can read and search, and search engines can index it.
+ */
+function auth_only(): bool
+{
+    $v = config('auth_only', true);
+    return !($v === false || $v === 0 || (is_string($v) && in_array(strtolower(trim($v)), ['false', '0', 'off', 'no'], true)));
+}
+
+/** Pages that need a login when auth_only() is on (handler names from index.php). */
+const AUTH_ONLY_HANDLERS = ['page_home', 'page_search', 'page_fix', 'page_tags', 'page_tag', 'page_contributors', 'page_contributor',
+    'do_code_download', 'page_report', 'do_report', 'do_worked', 'do_comment'];
+
+/**
  * Internal copy (config 'show_info' => true): document imports keep people's names, contact details and
  * customer/project names, and the private-info scan doesn't flag email addresses or phone numbers.
  * Off by default, for public sites.

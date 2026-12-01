@@ -1,7 +1,12 @@
 <?php /** @var ?string $error @var string $username @var string $next */ ?>
 <section class="card narrow-card">
+  <?php if (auth_only()): ?>
+  <h1>Log in</h1>
+  <p class="muted">This library is for members only. Log in to read, search and share fixes. Ask an admin if you need an account.</p>
+  <?php else: ?>
   <h1>Contributor log in</h1>
   <p class="muted">Anyone can read and search. Logging in is only needed to share fixes.</p>
+  <?php endif; ?>
   <?php if ($error): ?><div class="alert"><?= e($error) ?></div><?php endif; ?>
   <form method="post" action="/login" class="form">
     <?= csrf_field() ?>

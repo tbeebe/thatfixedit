@@ -144,7 +144,7 @@
       var q = title.value.trim();
       if (q.length < 12 || q === last) { if (q.length < 12) box.hidden = true; return; }
       last = q;
-      fetch('/api/public/fixes?limit=5&q=' + encodeURIComponent(q), { credentials: 'omit' })
+      fetch('/api/public/fixes?limit=5&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (!d || !d.fixes || !d.fixes.length || title.value.trim() !== q) { box.hidden = true; return; }

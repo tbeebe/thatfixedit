@@ -42,13 +42,18 @@ $q = $q ?? '';
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">✓</span> <?= e($site) ?></a>
+    <?php $canRead = $user || !auth_only(); ?>
+    <?php if ($canRead): ?>
     <form class="header-search" action="/search" method="get" role="search">
       <label class="sr-only" for="hq">Search fixes</label>
       <input id="hq" type="search" name="q" value="<?= e($q) ?>" placeholder="Search fixes…" autocomplete="off">
     </form>
+    <?php endif; ?>
     <nav class="nav">
+      <?php if ($canRead): ?>
       <a href="/tags">Topics</a>
       <a href="/contributors">Contributors</a>
+      <?php endif; ?>
       <?php if ($user): ?>
         <a href="/submit" class="btn btn-small">Share a fix</a>
         <?php $draftCount = count_user_drafts((int)$user['id']); ?>
@@ -83,7 +88,7 @@ $q = $q ?? '';
 <footer class="site-footer">
   <div class="wrap">
     <p><?= e($site) ?> · Solutions worked out in conversations with Claude or other AI Providers and confirmed by the person who asked. Always test on a non-production system first.</p>
-    <p><a href="/about">About</a> · <a href="/tags">Topics</a> · <a href="/sitemap.xml">Sitemap</a></p>
+    <p><a href="/about">About</a><?php if ($canRead): ?> · <a href="/tags">Topics</a><?php endif; ?><?php if (!auth_only()): ?> · <a href="/sitemap.xml">Sitemap</a><?php endif; ?></p>
   </div>
 </footer>
 <?php foreach (['/assets/site.js?v=4', ...($meta['scripts'] ?? [])] as $src): ?>

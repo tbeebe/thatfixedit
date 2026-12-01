@@ -80,6 +80,11 @@ function mcp_auth(): void
 {
     $GLOBALS['mcp_user'] = null;
     if (api_key_from_request() === '') {
+        if (auth_only()) { // logged-in-only library: no anonymous reading
+            header('WWW-Authenticate: Bearer realm="thatfixedit"');
+            mcp_http(401, ['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001,
+                'message' => 'This library is for signed-in users only. Add an API key (from your Account page) to this MCP server\'s configuration as "Authorization: Bearer <key>".']]);
+        }
         public_rate_limit(); // anonymous: limited per IP like the public API (sends its own 429)
         return;
     }

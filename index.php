@@ -109,6 +109,9 @@ try {
         if (preg_match($re, $path, $args)) {
             if ($m === $method || ($m === 'GET' && $method === 'HEAD')) {
                 array_shift($args);
+                if (in_array($handler, AUTH_ONLY_HANDLERS, true) && auth_only() && !current_user()) {
+                    require_login(); // logged-in-only library: send visitors to log in, then back here
+                }
                 $handler(...$args);
                 exit;
             }

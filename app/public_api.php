@@ -25,7 +25,7 @@ function public_json(array $data, int $code = 200, int $maxAge = 60): never
     header('Content-Type: application/json; charset=utf-8');
     header('Access-Control-Allow-Origin: *');
     header('X-Robots-Tag: noindex');
-    header($code === 200 ? "Cache-Control: public, max-age=$maxAge" : 'Cache-Control: no-store');
+    header($code === 200 && !auth_only() ? "Cache-Control: public, max-age=$maxAge" : 'Cache-Control: ' . ($code === 200 ? 'private, max-age=60' : 'no-store'));
     echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     exit;
 }
@@ -36,6 +36,17 @@ function public_error(int $code, string $message, array $extra = []): never
 }
 
 /** Count this request against the caller's IP; 429 when over the limit. */
+/**
+ * When the library is logged-in only, the "public" API needs a key too (or a logged-in browser session,
+ * for the site's own pages). Stops with 401 otherwise.
+ */
+function public_access(): void
+{
+    if (auth_only() && !current_user()) {
+        api_user();
+    }
+}
+
 function public_rate_limit(): void
 {
     $limit = max(1, (int)config('public_api_per_minute', PUBLIC_API_PER_MINUTE));
@@ -101,6 +112,7 @@ function public_fix_out(array $f, bool $full, ?array $messages = null): array
 /** GET /api/public/fixes */
 function public_list_fixes(): never
 {
+    public_access();
     public_rate_limit();
     $g = fn(string $k): string => is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
 
@@ -201,6 +213,7 @@ function public_list_fixes(): never
 /** GET /api/public/fixes/{id} */
 function public_get_fix(string $id): never
 {
+    public_access();
     public_rate_limit();
     $st = db()->prepare('SELECT f.*, u.display_name AS author FROM fixes f LEFT JOIN users u ON u.id = f.user_id
         WHERE f.id = ? AND ' . implode(' AND ', public_base_conditions()));
@@ -216,6 +229,7 @@ function public_get_fix(string $id): never
 /** GET /api/public/tags */
 function public_tags(): never
 {
+    public_access();
     public_rate_limit();
     $rows = db()->query('SELECT t.name, t.slug, COUNT(*) AS fixes FROM tags t
         JOIN fix_tags ft ON ft.tag_id = t.id JOIN fixes f ON f.id = ft.fix_id LEFT JOIN users u ON u.id = f.user_id
