@@ -26,6 +26,8 @@ $routes = [
     ['GET',  '#^/login$#',                    'page_login'],
     ['POST', '#^/login$#',                    'do_login'],
     ['POST', '#^/logout$#',                   'do_logout'],
+    ['GET',  '#^/signup$#',                   'page_signup'],
+    ['POST', '#^/signup$#',                   'do_signup'],
 
     ['GET',  '#^/submit$#',                   'page_submit'],
     ['POST', '#^/submit$#',                   'do_submit'],

@@ -29,6 +29,8 @@ function site_setting_defs(): array
         'Access' => [
             'auth_only' => ['type' => 'bool', 'label' => 'Only logged-in users can read', 'default' => true,
                 'help' => 'On: every fix, search and topic page needs a login, search engines are kept out, and the public API and MCP server need an API key. Off: anyone can read and search, and search engines can index the published fixes.'],
+            'allow_signup' => ['type' => 'bool', 'label' => 'Let people create their own accounts', 'default' => false,
+                'help' => 'Adds a Sign up page. New accounts are ordinary contributors; admins get a message about each one. If "Only logged-in users can read" is also on, anyone who signs up can read everything.'],
         ],
         'Content' => [
             'content_license' => ['type' => 'license', 'label' => 'Licence for published fixes',

@@ -3,6 +3,7 @@ $src = ['site' => ['set here', 'badge-ok'], 'file' => ['config.php', ''], 'defau
 <div class="page-head"><h1>Site settings</h1><a href="/admin">&larr; Admin</a></div>
 <p class="muted">Changes here take effect immediately and override <code>app/config.php</code>, which isn't edited. Each setting shows where its
   current value comes from; <strong>Reset</strong> goes back to the config.php value (or the built-in default). Every change is recorded in the audit log.</p>
+<?php if (allow_signup() && auth_only()): ?><div class="alert alert-warn"><strong>Anyone can sign up and then read everything.</strong> Self sign-up is on while the library is members-only. Turn off sign-up if the content should stay private to the people you add.</div><?php endif; ?>
 <?php if ($errors): ?><div class="alert"><strong>Nothing was saved:</strong><ul><?php foreach ($errors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
 <form method="post" action="/admin/settings" class="form settings-form">

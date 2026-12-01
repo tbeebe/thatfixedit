@@ -83,6 +83,10 @@ to log in, search engines are kept out (robots.txt, no sitemap), and the public 
 `'auth_only' => false` in `app/config.php`, or switch off **Only logged-in users can read** in Site settings, to make it a public
 site that anyone can read and search engines can index.
 
+**Self sign-up** is off by default: admins add accounts. Turn on **Let people create their own accounts** in Site settings (or
+`'allow_signup' => true`) to add a Sign up page. New accounts are ordinary contributors, sign-ups are limited per IP address, and
+admins get a message about each one. On a members-only site, anyone who signs up can read everything.
+
 ## Site settings
 
 **Admin → Site settings** (`/admin/settings`) is a front end to `app/config.php`: site name, tagline, fixes per page, the content

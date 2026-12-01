@@ -75,6 +75,7 @@ $q = $q ?? '';
       <?php else: ?>
         <a href="/about">About</a>
         <a href="/login">Log in</a>
+        <?php if (allow_signup()): ?><a href="/signup" class="btn btn-small">Sign up</a><?php endif; ?>
       <?php endif; ?>
     </nav>
   </div>

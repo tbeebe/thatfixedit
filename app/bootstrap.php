@@ -25,6 +25,7 @@ require APP_DIR . '/insights.php';
 require APP_DIR . '/templates.php';
 require APP_DIR . '/curation.php';
 require APP_DIR . '/settings.php';
+require APP_DIR . '/signup.php';
 site_settings_apply(); // Site Settings (admin) override app/config.php
 require APP_DIR . '/connect.php';
 
