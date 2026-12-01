@@ -37,6 +37,8 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [GET /api/fixes/{id}](#get-apifixesid)
    - [PATCH /api/fixes/{id}](#patch-apifixesid)
    - [DELETE /api/fixes/{id}](#delete-apifixesid)
+   - [This worked for me](#worked-for-me)
+   - [Version history](#version-history)
    - [Connecting a tool (no copy and paste)](#connecting-a-tool)
    - [Webhooks](#webhooks)
    - [Public read API (no key)](#public-read-api)
@@ -118,6 +120,10 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | `GET` | `/api/fixes/{id}` | Read one of your fixes in full |
 | `PATCH` | `/api/fixes/{id}` | Change some fields of one of your fixes |
 | `DELETE` | `/api/fixes/{id}` | Delete one of your fixes |
+| `GET` | `/api/fixes/{id}/revisions` | The saved versions of one of your fixes ([version history](#version-history)) |
+| `GET` | `/api/fixes/{id}/revisions/{rev}` | One saved version in full |
+| `POST` | `/api/fixes/{id}/worked` | Say a published fix (someone else's) worked for you ([this worked for me](#worked-for-me)) |
+| `DELETE` | `/api/fixes/{id}/worked` | Take that back |
 | `GET` | `/api/webhook` | Your webhook and its recent deliveries ([webhooks](#webhooks)) |
 | `PUT` | `/api/webhook` | Set or change your webhook URL |
 | `DELETE` | `/api/webhook` | Remove your webhook |
@@ -487,6 +493,7 @@ One of your fixes, with everything in it, in the same shape you'd send: the list
   "published_at": "2026-11-20T14:05:00+00:00",
   "version": "d201b927af4d25bc",
   "summary": "The driver belongs to the **virtual printer**, not the queue. Remove it with `rmvirprt` and recreate it with `mkvirprt -t <model>`, then restart the queue.",
+  "worked_count": 3,
   "script": null,
   "article": null,
   "messages": [
@@ -537,6 +544,50 @@ Permanently deletes one of your fixes. It can't be undone. Ask the user to confi
 ```
 
 ---
+
+<a id="worked-for-me"></a>
+### This worked for me
+
+Anyone with an account can say that someone else's published fix worked for them, optionally noting where they tried it. The count is shown on the fix's page and in lists, and returned as `worked_count` by `GET /api/fixes`, `GET /api/fixes/{id}` and the [public read API](#public-read-api).
+
+```bash
+curl -X POST https://thatfixedit.info/api/fixes/12/worked \
+  -H "Authorization: Bearer $THATFIXEDIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"note": "RHEL 9.4"}'
+```
+
+```json
+{ "fix_id": 12, "worked": true, "worked_count": 4 }
+```
+
+- `note` is optional (up to 200 characters). Sending it again updates your note; it still counts once.
+- You can't confirm your own fix (`422`). Drafts and unknown IDs return `404`.
+- `DELETE /api/fixes/{id}/worked` takes your confirmation back.
+
+A good moment to ask is after a user has applied a fix your tool found: "Did that work? I can mark it as working for you."
+
+<a id="version-history"></a>
+### Version history
+
+Every save of a fix is kept as a numbered version: on the site, through the API, by an import, or by restoring an older version. The author and admins can browse the history on the site (**History** on the fix page), compare versions and restore one. Through the API you can read the history of your own fixes:
+
+```bash
+curl https://thatfixedit.info/api/fixes/12/revisions -H "Authorization: Bearer $THATFIXEDIT_API_KEY"
+```
+
+```json
+{
+  "fix_id": 12,
+  "revisions": [
+    { "rev": 3, "created_at": "2026-12-01T10:12:00+00:00", "by": "Tom Beebe", "via": "web", "note": "Restored version 1", "status": "published" },
+    { "rev": 2, "created_at": "2026-11-30T16:40:00+00:00", "by": "Tom Beebe", "via": "api", "note": null, "status": "published" },
+    { "rev": 1, "created_at": "2026-11-20T14:05:00+00:00", "by": "Tom Beebe", "via": "system", "note": "Before version history was kept", "status": "published" }
+  ]
+}
+```
+
+`GET /api/fixes/{id}/revisions/{rev}` returns that version's `title`, `summary`, `tags`, `ai_used`, `kind`, `script`, `article` and `messages`, in the same shapes as `GET /api/fixes/{id}`. Fixes created before history existed get a first version ("Before version history was kept") when they're next changed. An admin can delete a version for good (for example, one that contained a password), so numbers can have gaps.
 
 <a id="connecting-a-tool"></a>
 ### Connecting a tool (no copy and paste)
@@ -708,6 +759,7 @@ curl "https://thatfixedit.info/api/public/fixes?q=print+queue+stuck&limit=5"
       "published_at": "2026-11-27T19:09:19+00:00",
       "updated_at": "2026-11-27T19:11:16+00:00",
       "summary": "**Problem:** A print queue on AIX 7.2 ...",
+      "worked_count": 0,
       "license": { "name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/" }
     }
   ]

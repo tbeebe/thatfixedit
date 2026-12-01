@@ -55,6 +55,27 @@ private-info scan, hate-speech filter and draft/publish rules all still apply.
 - **Model:** `claude-opus-5-5` by default (`ai_import_model`).
 - **Internal copies:** `'show_info' => true` keeps people's names, contact details and customer/project names in imports, and stops the private-info scan flagging email addresses and phone numbers (secrets are still removed and flagged). It also adds an optional **Internal name** field (customer, project or ticket) to the editor, the page, lists, search and the API, which the import fills in. `'true'` (a string) works too. It's off by default; never turn it on for a public site. `/admin/users` shows a warning while it's on, and an internal name set on an internal copy is hidden, but kept, if the setting is turned off.
 
+## Audit log, analytics and recognition
+
+- **Audit log** (`/admin/audit`, admins): logins and failed logins; fixes created, edited (which fields), published, unpublished,
+  restored and deleted; moderation and report decisions; user administration; API keys, connected tools, webhooks and document
+  imports. Filter by user, action, fix, date, web/API/CLI or text, and export as CSV. Kept for `audit_retention_days` (default 365).
+- **Version history:** every save of a fix is kept. The author and admins see **History** on the fix page, compare versions and
+  restore one; admins can delete a version for good (e.g. one that held a password).
+- **This worked for me:** readers with an account confirm a fix worked, with an optional note on where they tried it. Counts show on
+  pages, in lists and in the APIs.
+- **Analytics** (`/admin/analytics`): views (once per visitor per fix per day, not counting authors or crawlers), code downloads,
+  confirmations, searches and the searches that found nothing, top fixes and contributors, and fixes nobody reads. Contributors see
+  views and confirmations for their own fixes on **My fixes**. Searches are kept for `search_log_days` (default 180).
+- **Recognition:** `/contributors` ranks people by how many others their fixes helped; each contributor has a profile page. A monthly
+  message tells each contributor how their fixes did; add it to cron:
+
+  ```cron
+  0 8 1 * *  www-data  php /var/www/example.org/bin/send-recognition.php
+  ```
+- **Templates:** articles can start from an incident postmortem, runbook or how-to template. Add your own, or remove the built-in
+  ones, with `templates` in `app/config.php` (see `app/templates.php`).
+
 ## Upgrading an existing install
 
 ```sh
@@ -119,6 +140,11 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
 | `app/public_api.php` | Public read API (no key, rate-limited) and `/api/openapi.json` |
+| `app/audit.php` | Audit log and its admin page |
+| `app/revisions.php` | Version history, diffs and restore |
+| `app/insights.php` | "This worked for me", analytics, contributors and the monthly recognition message |
+| `app/templates.php` | Article templates |
+| `bin/send-recognition.php` | Monthly "your fixes helped" messages (cron) |
 | `app/connect.php` | Connect flow: a tool asks for a key, the user approves it at `/connect` |
 | `app/webhooks.php` | Webhooks: signed delivery of new messages, retries, URL safety checks |
 | `bin/deliver-webhooks.php` | Retries failed webhook deliveries (run from cron every minute) |
