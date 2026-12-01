@@ -13,7 +13,7 @@
     <tr>
       <td><?= e($u['username']) ?></td>
       <td><?= e($u['display_name']) ?></td>
-      <td class="small"><?= $u['email'] ? '<a href="mailto:' . e($u['email']) . '">' . e($u['email']) . '</a>' : '<span class="muted">—</span>' ?></td>
+      <td class="small"><!--email_off--><?= $u['email'] ? '<a href="mailto:' . e($u['email']) . '">' . e($u['email']) . '</a>' : '<span class="muted">—</span>' ?><!--/email_off--></td>
       <td><?php if (!$u['approved']): ?><span class="badge badge-held">Waiting for approval</span>
           <form method="post" action="/admin/users" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="approve"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><button class="btn btn-small">Approve</button></form>
           <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Reject <?= e($u['username']) ?> and delete the account?"><?= csrf_field() ?><input type="hidden" name="action" value="reject"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><button class="linklike danger">Reject</button></form><br>
