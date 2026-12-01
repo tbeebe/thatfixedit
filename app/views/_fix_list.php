@@ -11,6 +11,7 @@
       <?php if (($f['kind'] ?? 'chat') === 'script'): ?><span class="badge badge-script">Script<?= !empty($f['script_lang']) ? ' · ' . e($f['script_lang']) : '' ?></span><?php elseif (($f['kind'] ?? 'chat') === 'article'): ?><span class="badge badge-article">Article</span><?php endif; ?>
       <?php if (show_info() && !empty($f['internal_name'])): ?><span class="internal-name">Internal: <?= e($f['internal_name']) ?></span><?php endif; ?>
       <?php if (!empty($f['ai_used'])): ?><span class="ai-used<?= is_human_written($f['ai_used']) ? ' human' : '' ?>"><?= e($f['ai_used']) ?></span><?php endif; ?>
+      <?php if (!empty($f['worked_count'])): ?><span class="worked-badge" title="<?= (int)$f['worked_count'] ?> <?= $f['worked_count'] == 1 ? 'person says' : 'people say' ?> this worked">✓ <?= (int)$f['worked_count'] ?></span><?php endif; ?>
       <span><?= e(fmt_date($f['published_at'] ?? $f['updated_at'])) ?></span>
     </p>
   </li>

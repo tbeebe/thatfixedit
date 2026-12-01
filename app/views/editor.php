@@ -107,6 +107,14 @@ $action = $fix ? '/fix/' . (int)$fix['id'] . '/edit' : '/submit';
 
   <fieldset class="article-edit" data-kind="article">
     <legend>Article</legend>
+    <?php $tpls = fix_templates(); if ($tpls && !$fix): ?>
+    <label class="template-pick">Start from a template
+      <select id="template-pick" data-templates="<?= e(json_encode($tpls, JSON_UNESCAPED_UNICODE)) ?>">
+        <option value="">Blank</option>
+        <?php foreach ($tpls as $k => $t): ?><option value="<?= e($k) ?>"><?= e($t['name']) ?></option><?php endforeach; ?>
+      </select>
+    </label>
+    <?php endif; ?>
     <p class="muted">The full article, in Markdown: <code>##</code> headings, lists, tables and code blocks tagged with their language (<code>```sql</code>) all work.</p>
     <textarea name="article" rows="20" placeholder="## Background&#10;&#10;..."><?= e($form['article'] ?? '') ?></textarea>
   </fieldset>

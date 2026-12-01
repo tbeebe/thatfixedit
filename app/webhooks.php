@@ -302,11 +302,15 @@ function webhook_save(int $userId, string $url, bool $rotate = false): array
     } else {
         db()->prepare('INSERT INTO webhooks (user_id, url, secret) VALUES (?, ?, ?)')->execute([$userId, $url, $secret]);
     }
+    audit('webhook.set', ($existing ? 'Changed' : 'Set') . " the webhook to $url" . ($rotate ? ' (new secret)' : ''));
     return ['secret' => $secret];
 }
 
 function webhook_delete(int $userId): void
 {
+    if (webhook_for($userId)) {
+        audit('webhook.delete', 'Removed the webhook');
+    }
     db()->prepare('DELETE FROM webhooks WHERE user_id = ?')->execute([$userId]);
     db()->prepare("UPDATE webhook_deliveries SET status = 'failed', last_error = 'webhook removed' WHERE user_id = ? AND status = 'pending'")->execute([$userId]);
 }

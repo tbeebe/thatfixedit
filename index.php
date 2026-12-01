@@ -39,6 +39,13 @@ $routes = [
     ['GET',  '#^/fix/(\d+)/report$#',         'page_report'],
     ['GET',  '#^/fix/(\d+)/code/(\d+)(?:/[A-Za-z0-9._-]*)?$#', 'do_code_download'],
     ['POST', '#^/fix/(\d+)/report$#',         'do_report'],
+    ['POST', '#^/fix/(\d+)/worked$#',         'do_worked'],
+    ['GET',  '#^/fix/(\d+)/history$#',        'page_fix_history'],
+    ['GET',  '#^/fix/(\d+)/history/(\d+)$#',  'page_fix_revision'],
+    ['POST', '#^/fix/(\d+)/history/(\d+)/restore$#', 'do_fix_restore'],
+    ['POST', '#^/fix/(\d+)/history/(\d+)/purge$#',   'do_fix_revision_purge'],
+    ['GET',  '#^/contributors$#',             'page_contributors'],
+    ['GET',  '#^/contributor/(\d+)(?:-([a-z0-9-]*))?$#', 'page_contributor'],
     ['GET',  '#^/my$#',                       'page_my'],
     ['GET',  '#^/account$#',                  'page_account'],
     ['POST', '#^/account$#',                  'do_account'],
@@ -50,6 +57,8 @@ $routes = [
     ['GET',  '#^/admin/review$#',             'page_admin_review'],
     ['POST', '#^/admin/review$#',             'do_admin_review'],
     ['GET',  '#^/admin/users$#',              'page_admin_users'],
+    ['GET',  '#^/admin/audit$#',              'page_admin_audit'],
+    ['GET',  '#^/admin/analytics$#',          'page_admin_analytics'],
     ['POST', '#^/admin/users$#',              'do_admin_users'],
 
     ['GET',  '#^/api/public/fixes$#',         'public_list_fixes'],
@@ -71,6 +80,10 @@ $routes = [
     ['GET',  '#^/api/fixes/(\d+)$#',          'api_get_fix'],
     ['PATCH', '#^/api/fixes/(\d+)$#',         'api_update_fix'],
     ['DELETE', '#^/api/fixes/(\d+)$#',        'api_delete_fix'],
+    ['GET',  '#^/api/fixes/(\d+)/revisions$#', 'api_fix_revisions'],
+    ['GET',  '#^/api/fixes/(\d+)/revisions/(\d+)$#', 'api_fix_revision'],
+    ['POST', '#^/api/fixes/(\d+)/worked$#',   'api_worked_add'],
+    ['DELETE', '#^/api/fixes/(\d+)/worked$#', 'api_worked_remove'],
 ];
 
 try {

@@ -740,6 +740,7 @@ function do_ai_import(): never
     $pdo->exec('DELETE FROM ai_imports WHERE created_at < NOW() - INTERVAL 90 DAY');
     $pdo->prepare('INSERT INTO ai_imports (user_id, source_name, input_type, input) VALUES (?, ?, ?, ?)')
         ->execute([$user['id'], $in['name'], $in['type'], $in['data']]);
+    audit('ai_import.upload', 'Sent "' . $in['name'] . '" to Claude for conversion', ['details' => ['type' => $in['type'], 'bytes' => strlen($in['data'])]]);
     redirect('/submit/import/' . $pdo->lastInsertId());
 }
 

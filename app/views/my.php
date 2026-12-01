@@ -1,4 +1,4 @@
-<?php /** @var array $fixes @var bool $all */ $u = current_user(); ?>
+<?php /** @var array $fixes @var bool $all @var array $stats */ $u = current_user(); ?>
 <div class="page-head">
   <h1><?= $all ? 'All fixes' : 'My fixes' ?></h1>
   <div>
@@ -16,7 +16,7 @@ $returnTo = $all ? '/my?all=1' : '/my'; ?>
 <?php if ($fixes): ?>
 <div class="table-wrap">
 <table class="admin-table">
-  <thead><tr><th>Title</th><?php if ($all): ?><th>By</th><?php endif; ?><th>Status</th><th>Updated</th><th></th></tr></thead>
+  <thead><tr><th>Title</th><?php if ($all): ?><th>By</th><?php endif; ?><th>Status</th><th title="Views in the last 30 days (all time)">Views</th><th title="People who said it worked for them">Worked</th><th>Updated</th><th></th></tr></thead>
   <tbody>
   <?php foreach ($fixes as $f): ?>
     <tr>
@@ -41,6 +41,9 @@ $returnTo = $all ? '/my?all=1' : '/my'; ?>
           </form>
         <?php endif; ?>
       </td>
+      <?php $st = $stats[$f['id']] ?? ['views30' => 0, 'views' => 0, 'worked' => 0]; ?>
+      <td class="num"><?= $f['status'] === 'published' ? number_format($st['views30']) . ' <span class="muted small">(' . number_format($st['views']) . ')</span>' : '—' ?></td>
+      <td class="num"><?= $st['worked'] ? '✓ ' . $st['worked'] : '—' ?></td>
       <td><?= e(fmt_date($f['updated_at'])) ?></td>
       <td class="actions">
         <a href="/fix/<?= (int)$f['id'] ?>/edit">Edit</a>

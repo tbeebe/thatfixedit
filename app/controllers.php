@@ -52,6 +52,9 @@ function page_search(): never
     $page = current_page();
     $show = isset(SEARCH_FILTERS[$_GET['show'] ?? '']) ? (string)$_GET['show'] : '';
     [$fixes, $total, $allTotal] = $q === '' ? [[], 0, 0] : search_fixes($q, $per, ($page - 1) * $per, $show);
+    if ($q !== '' && $page === 1) {
+        log_search($q, $total, $show);
+    }
     $base = 'q=' . rawurlencode($q) . ($per !== SEARCH_PER_PAGE[0] ? "&n=$per" : '') . ($show !== '' ? "&show=$show" : '');
     render('search', [
         'q' => $q,
@@ -85,7 +88,11 @@ function page_fix(string $id, string $slug = ''): never
     $desc = truncate(plain_text($fix['summary']), 155);
 
     $modFlag = $fix['moderation'] === 'held' ? mod_latest_flag((int)$fix['id']) : null;
-    render('fix', ['fix' => $fix, 'messages' => $messages, 'modFlag' => $modFlag], [
+    track_view($fix);
+    $me = current_user();
+    render('fix', ['fix' => $fix, 'messages' => $messages, 'modFlag' => $modFlag,
+        'workedCount' => worked_count((int)$fix['id']), 'workedList' => worked_list((int)$fix['id'], 10),
+        'myWorked' => $me ? worked_by((int)$fix['id'], (int)$me['id']) : null], [
         'title'       => $fix['title'],
         'description' => $desc,
         'canonical'   => url(fix_url($fix)),
@@ -241,6 +248,7 @@ function do_login(): never
     $hash = $u['password_hash'] ?? '$2y$12$59A4X3FdNkM6ZUzNW76nReAdqsWC5I5x7H0VTzIp1tzsKnvmwbhoC';
     if (!password_verify($password, $hash) || !$u) {
         $pdo->prepare('INSERT INTO login_attempts (ip, username) VALUES (?, ?)')->execute([$ip, substr($username, 0, 50)]);
+        audit('auth.login_failed', 'Failed login for "' . char_cut($username, 50) . '"', ['user' => $u ? ['id' => $u['id'], 'username' => $username] : ['username' => char_cut($username, 50)]]);
         page_login_form('Wrong username or password.', $username, $next);
     }
 
@@ -252,6 +260,7 @@ function do_login(): never
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$u['id'];
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    audit('auth.login', 'Logged in', ['user' => ['id' => $u['id'], 'username' => $username]]);
     redirect($next);
 }
 
@@ -263,6 +272,9 @@ function page_login_form(string $error, string $username, string $next): never
 function do_logout(): never
 {
     check_csrf();
+    if (current_user()) {
+        audit('auth.logout', 'Logged out');
+    }
     $_SESSION = [];
     session_destroy();
     setcookie('tfi_sess', '', ['expires' => 1, 'path' => '/', 'secure' => request_is_https(), 'httponly' => true, 'samesite' => 'Lax']);
@@ -449,7 +461,7 @@ function editor(array $form, array $errors, array $warnings, ?array $fix, array 
     render('editor', compact('form', 'errors', 'warnings', 'fix', 'aiPanel', 'import'), [
         'title' => $fix ? 'Edit: ' . $fix['title'] : 'Share a fix',
         'robots' => 'noindex',
-        'scripts' => ['/assets/editor.js?v=4'],
+        'scripts' => ['/assets/editor.js?v=5'],
     ]);
 }
 
@@ -478,7 +490,13 @@ function handle_fix_post(?array $fix): never
     if ($mod['action'] === 'hold') {
         $data['status'] = 'draft';
     }
+    $before = $fix ? fix_form_data($fix) : null;
     $id = save_fix($fix ? (int)$fix['id'] : null, (int)$user['id'], $data);
+    if ($fix) {
+        audit_fix_saved($fix, $before, $data);
+    } else {
+        audit('fix.create', "Created \"{$data['title']}\" ({$data['status']})", ['fix_id' => $id, 'details' => ['kind' => $data['kind'], 'status' => $data['status']]]);
+    }
     if ($mod['action'] === 'hold') {
         mod_hold($id, (int)($fix['user_id'] ?? $user['id']), $data, $mod['items'], 'web', $requested);
         flash('Saved, but held for review: it contains a word that is often used as a slur ('
@@ -550,6 +568,9 @@ function do_set_status(string $id): never
     }
 
     set_fix_status((int)$fix['id'], $status);
+    if ($fix['status'] !== $status) {
+        audit($status === 'published' ? 'fix.publish' : 'fix.unpublish', ($status === 'published' ? 'Published' : 'Unpublished') . " \"{$fix['title']}\"", ['fix_id' => (int)$fix['id']]);
+    }
     $me = current_user();
     if ($fix['status'] !== $status && $fix['user_id'] && (int)$fix['user_id'] !== (int)$me['id']) {
         msg_fix_status_by_admin((int)$fix['user_id'], (int)$fix['id'], $fix['title'], $status, (int)$me['id']);
@@ -565,6 +586,7 @@ function do_delete(string $id): never
     $fix = editable_fix($id);
     check_csrf();
     db()->prepare('DELETE FROM fixes WHERE id = ?')->execute([$fix['id']]);
+    audit('fix.delete', "Deleted \"{$fix['title']}\"", ['fix_id' => (int)$fix['id'], 'target_user_id' => $fix['user_id'] ? (int)$fix['user_id'] : null]);
     db()->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
     $me = current_user();
     if ($fix['user_id'] && (int)$fix['user_id'] !== (int)$me['id']) {
@@ -582,7 +604,8 @@ function page_my(): never
     $st = db()->prepare($sql . ($all ? '' : ' WHERE f.user_id = ?') . ' ORDER BY f.updated_at DESC LIMIT 500');
     $st->execute($all ? [] : [$u['id']]);
     csrf_token();
-    render('my', ['fixes' => attach_tags($st->fetchAll()), 'all' => $all], ['title' => $all ? 'All fixes' : 'My fixes', 'robots' => 'noindex']);
+    $fixes = attach_tags($st->fetchAll());
+    render('my', ['fixes' => $fixes, 'all' => $all, 'stats' => fix_stats(array_column($fixes, 'id'))], ['title' => $all ? 'All fixes' : 'My fixes', 'robots' => 'noindex']);
 }
 
 /* ======================= account ======================= */
@@ -618,16 +641,22 @@ function do_account(): never
             page_account('You have ' . API_KEYS_PER_USER . ' keys, the most allowed. Revoke one you no longer use first.');
         }
         $_SESSION['new_api_key'] = $key;
+        audit('key.create', 'Created API key "' . (api_keys_for((int)$u['id'])[0]['name'] ?? '') . '"');
         flash('New API key created. Your other keys keep working.');
         redirect('/account#api-key');
     }
     if ($action === 'revoke_key') {
-        revoke_api_key((int)$u['id'], (int)($_POST['key_id'] ?? 0));
+        $kid = (int)($_POST['key_id'] ?? 0);
+        $kname = array_column(api_keys_for((int)$u['id']), 'name', 'id')[$kid] ?? null;
+        if (revoke_api_key((int)$u['id'], $kid)) {
+            audit('key.revoke', 'Revoked API key "' . $kname . '"');
+        }
         flash('API key revoked. Anything using it has stopped working.');
         redirect('/account#api-key');
     }
     if ($action === 'revoke_all_keys') {
         $n = revoke_all_api_keys((int)$u['id']);
+        audit('key.revoke_all', "Revoked all $n API keys");
         flash("Revoked $n API key" . ($n === 1 ? '' : 's') . '.');
         redirect('/account#api-key');
     }
@@ -637,6 +666,7 @@ function do_account(): never
     if ($action === 'api_prefs') {
         $status = ($_POST['api_default_status'] ?? '') === 'published' ? 'published' : 'draft';
         set_api_default_status((int)$u['id'], $status);
+        audit('account.api_prefs', "API submissions now default to $status");
         flash($status === 'published'
             ? 'New API submissions will now go live automatically.'
             : 'New API submissions will now be saved as drafts for you to review.');
@@ -657,12 +687,27 @@ function do_account(): never
         page_account("New passwords don't match.");
     }
     db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+    audit('account.password', 'Changed their password');
     session_regenerate_id(true);
     flash('Password changed.');
     redirect('/account');
 }
 
 /* ======================= admin ======================= */
+
+function admin_username(int $uid): string
+{
+    $st = db()->prepare('SELECT username FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    return (string)($st->fetchColumn() ?: "#$uid");
+}
+
+function admin_flag(int $uid, string $col): bool
+{
+    $st = db()->prepare("SELECT $col FROM users WHERE id = ?"); // $col is a fixed column name from the caller
+    $st->execute([$uid]);
+    return (bool)$st->fetchColumn();
+}
 
 function page_admin_users(?string $error = null): never
 {
@@ -702,6 +747,7 @@ function do_admin_users(): never
             }
             $pdo->prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?)')
                 ->execute([$username, substr($display, 0, 100), password_hash($pass, PASSWORD_DEFAULT), !empty($_POST['is_admin']) ? 1 : 0]);
+            audit('user.create', "Created user $username" . (!empty($_POST['is_admin']) ? ' (admin)' : ''), ['target_user_id' => (int)$pdo->lastInsertId()]);
             flash("Created user $username.");
             break;
 
@@ -711,6 +757,7 @@ function do_admin_users(): never
                 page_admin_users('Password must be at least 10 characters.');
             }
             $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $uid]);
+            audit('user.password_reset', 'Reset the password of ' . admin_username($uid), ['target_user_id' => $uid]);
             flash('Password reset.');
             break;
 
@@ -719,21 +766,25 @@ function do_admin_users(): never
                 page_admin_users("You can't remove your own admin rights.");
             }
             $pdo->prepare('UPDATE users SET is_admin = 1 - is_admin WHERE id = ?')->execute([$uid]);
+            audit('user.admin', 'Changed admin rights of ' . admin_username($uid) . ' (now ' . (admin_flag($uid, 'is_admin') ? 'admin' : 'contributor') . ')', ['target_user_id' => $uid]);
             flash('Admin rights updated.');
             break;
 
         case 'toggle_test':
             $pdo->prepare('UPDATE users SET is_test_account = 1 - is_test_account WHERE id = ?')->execute([$uid]);
+            audit('user.test_account', admin_username($uid) . ' is ' . (admin_flag($uid, 'is_test_account') ? 'now' : 'no longer') . ' a test account', ['target_user_id' => $uid]);
             flash('Test-account setting updated.');
             break;
 
         case 'toggle_ai_import':
             $pdo->prepare('UPDATE users SET allow_ai_import = 1 - allow_ai_import WHERE id = ?')->execute([$uid]);
+            audit('user.ai_import', admin_username($uid) . ' ' . (admin_flag($uid, 'allow_ai_import') ? 'may now' : 'may no longer') . ' use document import', ['target_user_id' => $uid]);
             flash('Document-import access updated.');
             break;
 
         case 'revoke_key':
             $n = revoke_all_api_keys($uid);
+            audit('user.keys_revoked', "Revoked all $n API keys of " . admin_username($uid), ['target_user_id' => $uid]);
             flash("Revoked $n API key" . ($n === 1 ? '' : 's') . '.');
             break;
 
@@ -751,6 +802,7 @@ function do_admin_users(): never
             send_message($uid, 'note', substr($subject, 0, 200), substr($body, 0, 5000), null, null);
             // sender recorded separately so a message to yourself (testing) still arrives
             $pdo->prepare('UPDATE user_messages SET sender_id = ? WHERE id = ?')->execute([$me['id'], $pdo->lastInsertId()]);
+            audit('user.message', "Sent a message to $name: " . substr($subject, 0, 200), ['target_user_id' => $uid]);
             flash('Message sent to ' . $name . '.');
             break;
 
@@ -758,6 +810,7 @@ function do_admin_users(): never
             if ($uid === (int)$me['id']) {
                 page_admin_users("You can't delete yourself.");
             }
+            audit('user.delete', 'Deleted user ' . admin_username($uid), ['target_user_id' => $uid]);
             $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
             flash('User deleted. Their published fixes remain, credited to "Former contributor".');
             break;
@@ -818,9 +871,11 @@ function do_admin_review(): never
             $pdo->prepare('INSERT INTO moderation_terms (term, tier, created_by) VALUES (?, ?, ?)
                 ON DUPLICATE KEY UPDATE tier = VALUES(tier), created_by = VALUES(created_by), created_at = NOW()')
                 ->execute([$term, $tier, $me['id']]);
+            audit('moderation.term_add', 'Added a term to the ' . $tier . ' list');
             flash('Added "' . mod_mask($term) . '" to the ' . $tier . ' list. It applies to new and edited submissions.');
         } else {
             $pdo->prepare('DELETE FROM moderation_terms WHERE id = ?')->execute([(int)($_POST['term_id'] ?? 0)]);
+            audit('moderation.term_remove', 'Removed a moderation term');
             flash('Term removed.');
         }
         redirect('/admin/review#terms');
@@ -828,7 +883,9 @@ function do_admin_review(): never
 
     if (in_array($action, ['report_keep', 'report_ask', 'report_unpublish', 'report_delete'], true)) {
         $rnote = trim(substr((string)($_POST['note'] ?? ''), 0, 2000));
+        $rfix = find_fix((int)($_POST['fix_id'] ?? 0));
         flash(resolve_reports((int)($_POST['fix_id'] ?? 0), substr($action, 7), $rnote === '' ? null : $rnote, $me));
+        audit('report.' . substr($action, 7), 'Resolved reports on "' . ($rfix['title'] ?? '#' . (int)($_POST['fix_id'] ?? 0)) . '": ' . substr($action, 7), ['fix_id' => (int)($_POST['fix_id'] ?? 0), 'details' => ['note' => $rnote ?: null]]);
         redirect('/admin/review');
     }
 
@@ -869,12 +926,14 @@ function do_admin_review(): never
                 set_fix_status((int)$fix['id'], 'published');
             }
             $close('approved');
+            audit('moderation.approve', "Approved held fix \"{$fix['title']}\"" . ($publish ? ' and published it' : ''), ['fix_id' => (int)$fix['id']]);
             msg_fix_approved($ownerId, (int)$fix['id'], $fix['title'], $publish, (int)$me['id'], $note);
             flash('Approved "' . $fix['title'] . '"' . ($publish ? ' and published it.' : '. It stays a draft until the author publishes it.') . $told());
             break;
 
         case 'reject': // held fix: keep it hidden; the author can edit the word out
             $close('rejected');
+            audit('moderation.reject', 'Did not approve held fix "' . ($fix['title'] ?? $flag['title']) . '"', ['fix_id' => $fix ? (int)$fix['id'] : null]);
             if ($fix) {
                 msg_fix_rejected($ownerId, (int)$fix['id'], $fix['title'], $terms, (int)$me['id'], $note);
             }
@@ -887,6 +946,7 @@ function do_admin_review(): never
                 $pdo->exec('DELETE t FROM tags t LEFT JOIN fix_tags ft ON ft.tag_id = t.id WHERE ft.tag_id IS NULL');
             }
             $close('rejected');
+            audit('moderation.delete', 'Deleted flagged fix "' . ($fix['title'] ?? $flag['title']) . '"', ['fix_id' => $fix ? (int)$fix['id'] : null]);
             if ($fix) {
                 msg_fix_removed($ownerId, $fix['title'], (int)$me['id'], $note);
             }
@@ -956,6 +1016,7 @@ function do_report(string $id): never
         if ($err = save_report($fix, $form['reason'], $form['details'], $u ? (int)$u['id'] : null)) {
             page_report($id, $err, $form);
         }
+        audit('report.create', "Reported \"{$fix['title']}\"", ['fix_id' => (int)$fix['id']]);
     }
     flash('Thanks for the report. An admin will take a look.');
     redirect(fix_url($fix));
@@ -984,6 +1045,7 @@ function do_code_download(string $id, string $n): never
     header("Content-Security-Policy: default-src 'none'; sandbox");
     header('X-Robots-Tag: noindex, nofollow');
     header('Cache-Control: ' . ($fix['status'] === 'published' ? 'public, max-age=300' : 'private, no-store'));
+    track_download((int)$fix['id']);
     echo $body;
     exit;
 }
