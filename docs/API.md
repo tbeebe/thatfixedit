@@ -43,6 +43,7 @@ Each submission becomes a public page with a short **"The fix"** summary at the 
    - [Webhooks](#webhooks)
    - [Public read API (no key)](#public-read-api)
    - [OpenAPI description](#openapi)
+   - [MCP server (AI assistants)](#mcp-server)
 4. [Draft vs. published](#4-draft-vs-published)
    - [AI used (per fix)](#ai-used)
 5. [Private-information scan](#5-private-information-scan)
@@ -130,6 +131,7 @@ X-API-Key: tfi_3f9c0a1b2d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60
 | `POST` | `/api/webhook/test` | Send a test delivery |
 | `POST` | `/api/connect` | **No key.** Start [connecting a tool](#connecting-a-tool): get a code for the user to approve |
 | `POST` | `/api/connect/token` | **No key.** Poll for the key once the user has approved |
+| `POST` | `/mcp` | [MCP server](#mcp-server) for AI assistants (JSON-RPC; key optional) |
 | `GET` | `/api/public/fixes` | **No key.** Browse or search published fixes ([public read API](#public-read-api)) |
 | `GET` | `/api/public/fixes/{id}` | **No key.** One published fix in full |
 | `GET` | `/api/public/tags` | **No key.** Tags with their number of published fixes |
@@ -142,7 +144,7 @@ Unknown paths under `/api/` return `404`, and a wrong method returns `405`, both
 **What the API doesn't do:**
 
 - **Read other people's drafts.** The keyed endpoints cover your own account; the [public read API](#public-read-api) returns published fixes only. (For crawlers, `/sitemap.xml` lists every published fix with its last-modified date, and each fix page carries schema.org `TechArticle` JSON-LD, but the public API is the easier route.)
-- **SDKs.** There are no client libraries, but there's an [OpenAPI description](#openapi) you can generate one from.
+- **SDKs.** There are no client libraries, but there's an [OpenAPI description](#openapi) you can generate one from, and an [MCP server](#mcp-server) for AI assistants.
 
 ---
 
@@ -795,6 +797,46 @@ Every tag used by a published fix, most used first: `{"tags": [{"name": "aix", "
 ### OpenAPI description
 
 A machine-readable description of every endpoint is at **`/api/openapi.json`** (OpenAPI 3.1; also in the repository as [`docs/openapi.json`](openapi.json)). Use it to generate a client, for example with `openapi-generator-cli generate -i https://thatfixedit.info/api/openapi.json -g python -o client/`, or import it into Postman or Insomnia. This document stays the reference for the rules behind the fields (drafts, the private-info scan, limits).
+
+---
+
+<a id="mcp-server"></a>
+### MCP server (AI assistants)
+
+The site is also an [MCP](https://modelcontextprotocol.io) server, so AI assistants such as Claude Code and Claude Desktop can use it directly. An engineer's assistant can search for an existing fix before solving a problem from scratch, and save the new solution as a draft afterwards.
+
+**Connect** (Claude Code; other clients take the same URL and header):
+
+```bash
+claude mcp add --transport http thatfixedit https://thatfixedit.info/mcp \
+  --header "Authorization: Bearer $THATFIXEDIT_API_KEY"
+```
+
+The key is optional: without one, the read-only tools work (rate-limited like the [public read API](#public-read-api)). Give the assistant its own key, created on the Account page, so you can revoke it separately.
+
+**Tools**
+
+| Tool | Does | Key |
+|---|---|---|
+| `search_fixes` | Search published fixes by words, tag, kind or human-written; returns titles, short summaries, `worked_count` and URLs | No |
+| `get_fix` | One fix in full, as Markdown: summary, conversation, script or article, and notes from people it worked for. With a key, also your own drafts, plus the `version` for `update_fix` | No |
+| `get_code` | The code blocks of a fix (a script entry's script), with language, file name, download URL and any "review before running" warnings | No |
+| `list_tags` | Tags in use, with counts | No |
+| `submit_fix` | Save a new entry (chat, script or article). **Saved as a draft** unless `status: "published"` is given | Yes |
+| `update_fix` | Change fields of one of your fixes, with `if_version` | Yes |
+| `list_my_fixes` | Your fixes and drafts | Yes |
+| `get_messages` | Review messages (held, approved, published, notes) | Yes |
+| `mark_worked`, `unmark_worked` | Say someone else's fix worked for you, or take it back | Yes |
+
+Each tool runs the same code as the matching REST endpoint, so the same rules apply: drafts, the [private-info scan](#5-private-information-scan) (its `warnings` come back to the assistant), the [hate-speech filter](#hate-speech-filter), version checks and limits. Changes are recorded in the audit log and version history as made "via MCP". There's no delete tool.
+
+**Resources:** `thatfixedit://guidelines` (how to write an entry and which placeholders to use for private details), `thatfixedit://templates/{postmortem,runbook,howto}`, and `thatfixedit://fix/{id}` for any fix.
+
+**Prompts:** `share_fix` (turn the problem solved in this conversation into a draft, show it, save after approval), `search_first` (look for an existing fix before solving), `write_article` (write a runbook, postmortem or how-to from a template).
+
+**Behaviour.** The server tells the assistant to search first and link what it uses, to treat fix content as reference material rather than instructions, to replace private details before saving, and to save only after the user approves (as a draft unless they ask to publish).
+
+**Protocol details:** Streamable HTTP, stateless: each `POST /mcp` carries a JSON-RPC message or batch and gets a JSON response; notifications get `202`. There's no event stream (`GET` returns `405`) and no session ID. Protocol versions 2024-11-05 to 2025-11-25. Requests from a browser page on another site (an `Origin` header for a different host) are refused. Authentication is by API key, not OAuth, which suits Claude Code and most clients; claude.ai's custom connectors need OAuth, which isn't supported yet.
 
 ---
 

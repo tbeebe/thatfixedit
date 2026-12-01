@@ -112,6 +112,11 @@ failed deliveries are retried by `bin/deliver-webhooks.php`, so add it to cron o
 
 A machine-readable description of the API is served at `/api/openapi.json` (also `docs/openapi.json`).
 
+**AI assistants (MCP):** the site is an MCP server at `/mcp`, so Claude Code, Claude Desktop and other MCP clients can search and read
+fixes and, with an API key, save drafts, update their user's fixes and confirm fixes that worked:
+`claude mcp add --transport http thatfixedit https://example.org/mcp --header "Authorization: Bearer tfi_..."`.
+The Account page shows the exact command. Details: [docs/API.md](docs/API.md#mcp-server).
+
 Anyone can read published fixes as JSON without a key: `GET /api/public/fixes` (search, tag and type filters, `updated_since` for syncing), `GET /api/public/fixes/{id}` and `GET /api/public/tags`, rate-limited to 60 requests per minute per IP (`public_api_per_minute`).
 
 ### Importing a folder of scripts
@@ -140,6 +145,7 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
 | `app/public_api.php` | Public read API (no key, rate-limited) and `/api/openapi.json` |
+| `app/mcp.php` | MCP server for AI assistants (`/mcp`) |
 | `app/audit.php` | Audit log and its admin page |
 | `app/revisions.php` | Version history, diffs and restore |
 | `app/insights.php` | "This worked for me", analytics, contributors and the monthly recognition message |
