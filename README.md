@@ -76,6 +76,14 @@ private-info scan, hate-speech filter and draft/publish rules all still apply.
 - **Templates:** articles can start from an incident postmortem, runbook or how-to template. Add your own, or remove the built-in
   ones, with `templates` in `app/config.php` (see `app/templates.php`).
 
+## Site settings
+
+**Admin → Site settings** (`/admin/settings`) is a front end to `app/config.php`: site name, tagline, fixes per page, the content
+licence, internal-copy mode (`show_info`), login limits, the public API rate, document import (Anthropic key, model, daily limit)
+and data retention. Values saved there are stored in the database and override `config.php`; **Reset** goes back to the file's
+value (or the built-in default), and every change is in the audit log. The web server never writes `config.php`, so the database
+login, `base_url`, the environment, trusted proxies and custom templates are changed in the file and shown read-only on the page.
+
 ## Keeping the library tidy
 
 Admins have an **Admin** menu (`/admin`) with everything below.
@@ -166,6 +174,7 @@ TFI_API_KEY=tfi_... php bin/import-scripts.php ~/ops-scripts --site=https://that
 | `app/controllers.php` | Request handlers |
 | `app/api.php` | JSON API (API-key auth). See [docs/API.md](docs/API.md) |
 | `app/public_api.php` | Public read API (no key, rate-limited) and `/api/openapi.json` |
+| `app/settings.php` | Site Settings: admin front end to `app/config.php` (overrides in the database) |
 | `app/curation.php` | Replaced-by links, comments, related fixes, synonyms, tag tidying, hand-over, backups, admin menu |
 | `bin/backup.php` | Content backups to a folder (cron) |
 | `app/mcp.php` | MCP server for AI assistants (`/mcp`) |

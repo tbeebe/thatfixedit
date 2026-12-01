@@ -1,5 +1,6 @@
 <?php
 // Copy to app/config.php and fill in. app/ is blocked from the web by .htaccess.
+// Most settings below can also be changed by admins at Admin → Site settings; a value saved there overrides this file.
 return [
     'site_name' => 'That Fixed It',
     'tagline'   => 'Real technical fixes, worked out with AI, shared for everyone.',
