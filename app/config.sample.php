@@ -10,9 +10,11 @@ return [
     // out, and the public API / MCP server need an API key. false = anyone can read and search (a public site).
     'auth_only' => true,
 
-    // true = anyone can create their own (contributor) account at /signup. Default false: admins add accounts.
-    // With auth_only on, anyone who signs up can read everything.
-    'allow_signup' => false,
+    // Who can create their own (contributor) account at /signup:
+    // 'off' (default: admins add accounts), 'open' (anyone), 'approval' (an admin approves each new account),
+    // or 'code' (people need signup_code, which you share internally).
+    'signup_mode' => 'off',
+    'signup_code' => '',
 
     // 'production' or 'test'. 'test' = staging: every page noindex, robots.txt
     // disallows everything, and a "Test site" banner is shown.

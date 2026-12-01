@@ -3,7 +3,7 @@ $src = ['site' => ['set here', 'badge-ok'], 'file' => ['config.php', ''], 'defau
 <div class="page-head"><h1>Site settings</h1><a href="/admin">&larr; Admin</a></div>
 <p class="muted">Changes here take effect immediately and override <code>app/config.php</code>, which isn't edited. Each setting shows where its
   current value comes from; <strong>Reset</strong> goes back to the config.php value (or the built-in default). Every change is recorded in the audit log.</p>
-<?php if (allow_signup() && auth_only()): ?><div class="alert alert-warn"><strong>Anyone can sign up and then read everything.</strong> Self sign-up is on while the library is members-only. Turn off sign-up if the content should stay private to the people you add.</div><?php endif; ?>
+<?php if (signup_mode() === 'open' && auth_only()): ?><div class="alert alert-warn"><strong>Anyone can sign up and then read everything.</strong> Open sign-up is on while the library is members-only. Choose Admin approval or a Sign-up code if the content should stay private to the people you let in.</div><?php endif; ?>
 <?php if ($errors): ?><div class="alert"><strong>Nothing was saved:</strong><ul><?php foreach ($errors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
 <form method="post" action="/admin/settings" class="form settings-form">
@@ -12,7 +12,7 @@ $src = ['site' => ['set here', 'badge-ok'], 'file' => ['config.php', ''], 'defau
   <fieldset class="settings-group">
     <legend><?= e($group) ?></legend>
     <?php foreach ($defs as $name => $d): $cur = site_setting_current($name); $s = site_setting_source($name); ?>
-    <div class="setting">
+    <div class="setting"<?= isset($d['show_if']) ? ' data-show-if="' . e($d['show_if'][0] . '=' . $d['show_if'][1]) . '"' : '' ?>>
       <div class="setting-head">
         <label for="s-<?= e($name) ?>"><?= e($d['label']) ?></label>
         <span class="badge <?= $src[$s][1] ?>" title="Where the current value comes from"><?= $src[$s][0] ?></span>
@@ -23,6 +23,12 @@ $src = ['site' => ['set here', 'badge-ok'], 'file' => ['config.php', ''], 'defau
       <?php switch ($d['type']):
         case 'bool': $on = site_setting_display($name, $cur) === 'on'; ?>
           <label class="check"><input type="checkbox" id="s-<?= e($name) ?>" name="<?= e($name) ?>" value="1" <?= $on ? 'checked' : '' ?>> On</label>
+        <?php break; case 'enum': ?>
+          <div class="setting-enum">
+            <?php foreach ($d['options'] as $ov => $ol): ?>
+              <label class="check"><input type="radio" name="<?= e($name) ?>" value="<?= e($ov) ?>" <?= (string)$cur === (string)$ov ? 'checked' : '' ?>> <?= e($ol) ?></label>
+            <?php endforeach; ?>
+          </div>
         <?php break; case 'int': ?>
           <input type="number" id="s-<?= e($name) ?>" name="<?= e($name) ?>" value="<?= (int)$cur ?>" min="<?= (int)$d['min'] ?>" max="<?= (int)$d['max'] ?>" required class="setting-num">
         <?php break; case 'secret': ?>

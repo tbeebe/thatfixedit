@@ -86,3 +86,20 @@
   });
   if (codes.length) render();
 })();
+
+// Show a form section only when another field has a given value: data-show-if="name=value".
+(function () {
+  'use strict';
+  var deps = document.querySelectorAll('[data-show-if]');
+  if (!deps.length) return;
+  function sync() {
+    Array.prototype.forEach.call(deps, function (el) {
+      var parts = el.getAttribute('data-show-if').split('='), field = parts[0], want = parts[1];
+      var checked = document.querySelector('[name="' + field + '"]:checked');
+      var input = checked || document.querySelector('[name="' + field + '"]');
+      el.hidden = !input || input.value !== want;
+    });
+  }
+  document.addEventListener('change', sync);
+  sync();
+})();

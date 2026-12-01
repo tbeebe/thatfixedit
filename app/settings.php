@@ -29,8 +29,10 @@ function site_setting_defs(): array
         'Access' => [
             'auth_only' => ['type' => 'bool', 'label' => 'Only logged-in users can read', 'default' => true,
                 'help' => 'On: every fix, search and topic page needs a login, search engines are kept out, and the public API and MCP server need an API key. Off: anyone can read and search, and search engines can index the published fixes.'],
-            'allow_signup' => ['type' => 'bool', 'label' => 'Let people create their own accounts', 'default' => false,
-                'help' => 'Adds a Sign up page. New accounts are ordinary contributors; admins get a message about each one. If "Only logged-in users can read" is also on, anyone who signs up can read everything.'],
+            'signup_mode' => ['type' => 'enum', 'label' => 'Sign-up', 'default' => 'off', 'options' => SIGNUP_MODES,
+                'help' => 'Open: anyone can create an account and use it straight away. Admin approval: new accounts wait until an admin approves them on the Users page. Sign-up code: people need the code below, which you share internally. New accounts are ordinary contributors, and admins get a message about each one.'],
+            'signup_code' => ['type' => 'string', 'label' => 'Sign-up code', 'max' => 64, 'default' => '', 'show_if' => ['signup_mode', 'code'],
+                'help' => 'The code people enter to sign up (not case-sensitive). Share it with the people who should get in; change it to stop new sign-ups with the old one.'],
         ],
         'Content' => [
             'content_license' => ['type' => 'license', 'label' => 'Licence for published fixes',
@@ -128,6 +130,7 @@ function site_setting_display(string $name, mixed $v): string
     return match ($def['type']) {
         'secret' => (string)$v === '' ? 'not set' : 'set (ends in …' . substr((string)$v, -4) . ')',
         'bool' => $v === true || (is_string($v) && strtolower(trim($v)) === 'true') ? 'on' : 'off',
+        'enum' => (string)($def['options'][(string)$v] ?? $v),
         'license' => is_array($v) && !empty($v['name']) ? $v['name'] . (!empty($v['url']) ? " ({$v['url']})" : '') : 'none',
         default => (string)$v,
     };
@@ -143,6 +146,9 @@ function site_setting_parse(string $name, array $post): array
     switch ($def['type']) {
         case 'bool':
             return [!empty($raw), null];
+        case 'enum':
+            $s = (string)$raw;
+            return isset($def['options'][$s]) ? [$s, null] : [null, "{$def['label']}: choose one of the options."];
         case 'int':
             $s = trim((string)$raw);
             if (!preg_match('/^\d+$/', $s) || (int)$s < $def['min'] || (int)$s > $def['max']) {
@@ -227,6 +233,14 @@ function do_admin_settings(): never
         $base = site_setting_base($name);
         $isBase = $def['type'] === 'bool' ? (bool)$value === (site_setting_display($name, $base) === 'on') : $value == $base;
         $changes[$name] = [$isBase ? 'reset' : 'set', $value];
+    }
+    // Sign-up code mode needs a code: the one being saved, or the one already set.
+    $mode = array_key_exists('signup_mode', $changes) ? ($changes['signup_mode'][0] === 'reset' ? site_setting_base('signup_mode') : $changes['signup_mode'][1]) : site_setting_current('signup_mode');
+    $code = array_key_exists('signup_code', $changes) ? ($changes['signup_code'][0] === 'reset' ? site_setting_base('signup_code') : $changes['signup_code'][1]) : site_setting_current('signup_code');
+    if ($mode === 'code' && trim((string)$code) === '') {
+        $errors[] = 'Sign-up code: enter the code people will use to sign up (or choose another sign-up option).';
+    } elseif ($mode === 'code' && char_len(trim((string)$code)) < 6) {
+        $errors[] = 'Sign-up code: use at least 6 characters, so it can\'t be guessed easily.';
     }
     if ($errors) {
         page_admin_settings($errors);

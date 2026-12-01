@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_admin       TINYINT(1)   NOT NULL DEFAULT 0,
     is_test_account TINYINT(1)  NOT NULL DEFAULT 0,   -- fixes are test data: noindex, not in sitemap
     allow_ai_import TINYINT(1)  NOT NULL DEFAULT 0,   -- admin-granted: may use the Claude document import
+    approved       TINYINT(1)   NOT NULL DEFAULT 1,   -- 0 = signed up, waiting for an admin to approve
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_login_at  DATETIME     NULL,
     UNIQUE KEY uq_api_key_hash (api_key_hash)

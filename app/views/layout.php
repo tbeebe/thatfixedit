@@ -61,12 +61,12 @@ $q = $q ?? '';
         <?php $unread = unread_message_count((int)$user['id']); ?>
         <a href="/messages" class="nav-my"<?= $unread ? ' title="' . $unread . ' unread message' . ($unread === 1 ? '' : 's') . '"' : '' ?>>Messages<?php if ($unread): ?><span class="nav-badge" aria-label="<?= $unread ?> unread"><?= $unread > 99 ? '99+' : $unread ?></span><?php endif; ?></a>
         <?php if ($user['is_admin']): ?>
-          <?php $reviewCount = mod_open_count(); ?>
+          <?php $reviewCount = mod_open_count() + ($pendingUsers = pending_user_count()); ?>
           <details class="nav-menu">
             <summary class="nav-my"<?= $reviewCount ? ' title="' . $reviewCount . ' item' . ($reviewCount === 1 ? '' : 's') . ' to review"' : '' ?>>Admin<?php if ($reviewCount): ?><span class="nav-badge nav-badge-alert" aria-label="<?= $reviewCount ?> to review"><?= $reviewCount > 99 ? '99+' : $reviewCount ?></span><?php endif; ?></summary>
             <div class="nav-menu-list">
               <a href="/admin">Overview</a>
-              <?php foreach (admin_pages() as [$path, $label]): ?><a href="<?= e($path) ?>"><?= e($label) ?><?= $path === '/admin/review' && $reviewCount ? ' (' . $reviewCount . ')' : '' ?></a><?php endforeach; ?>
+              <?php foreach (admin_pages() as [$path, $label]): ?><a href="<?= e($path) ?>"><?= e($label) ?><?= $path === '/admin/review' && $reviewCount - $pendingUsers ? ' (' . ($reviewCount - $pendingUsers) . ')' : '' ?><?= $path === '/admin/users' && $pendingUsers ? ' (' . $pendingUsers . ' waiting)' : '' ?></a><?php endforeach; ?>
             </div>
           </details>
         <?php endif; ?>
@@ -92,7 +92,7 @@ $q = $q ?? '';
     <p><a href="/about">About</a><?php if ($canRead): ?> · <a href="/tags">Topics</a><?php endif; ?><?php if (!auth_only()): ?> · <a href="/sitemap.xml">Sitemap</a><?php endif; ?></p>
   </div>
 </footer>
-<?php foreach (['/assets/site.js?v=4', ...($meta['scripts'] ?? [])] as $src): ?>
+<?php foreach (['/assets/site.js?v=5', ...($meta['scripts'] ?? [])] as $src): ?>
 <script src="<?= e($src) ?>" defer></script>
 <?php endforeach; ?>
 </body>

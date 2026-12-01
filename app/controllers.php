@@ -259,7 +259,7 @@ function do_login(): never
         page_login_form("Too many failed attempts. Wait $win minutes and try again.", $username, $next);
     }
 
-    $st = $pdo->prepare('SELECT id, password_hash FROM users WHERE username = ?');
+    $st = $pdo->prepare('SELECT id, password_hash, approved FROM users WHERE username = ?');
     $st->execute([$username]);
     $u = $st->fetch();
     // Always run a hash check so timing doesn't reveal valid usernames
@@ -270,6 +270,9 @@ function do_login(): never
         page_login_form('Wrong username or password.', $username, $next);
     }
 
+    if (!(int)$u['approved']) { // signed up, waiting for an admin
+        page_login_form('Your account is waiting for an admin to approve it. You can log in once it\'s approved.', $username, $next);
+    }
     if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) {
         $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $u['id']]);
     }
@@ -767,8 +770,8 @@ function page_admin_users(?string $error = null): never
     $users = db()->query('SELECT u.id, u.username, u.display_name, u.is_admin, u.created_at, u.last_login_at,
         (SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id) AS key_count,
         (SELECT MAX(k.last_used_at) FROM api_keys k WHERE k.user_id = u.id) AS key_last_used,
-        u.is_test_account, u.allow_ai_import,
-        (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.username')->fetchAll();
+        u.is_test_account, u.allow_ai_import, u.approved,
+        (SELECT COUNT(*) FROM fixes f WHERE f.user_id = u.id) AS fix_count FROM users u ORDER BY u.approved, u.username')->fetchAll();
     render('admin_users', ['users' => $users, 'error' => $error, 'choices' => user_choices()], ['title' => 'Manage users', 'robots' => 'noindex']);
 }
 
@@ -810,6 +813,23 @@ function do_admin_users(): never
             $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $uid]);
             audit('user.password_reset', 'Reset the password of ' . admin_username($uid), ['target_user_id' => $uid]);
             flash('Password reset.');
+            break;
+
+        case 'approve':
+            $pdo->prepare('UPDATE users SET approved = 1 WHERE id = ? AND approved = 0')->execute([$uid]);
+            audit('user.approve', 'Approved the account ' . admin_username($uid), ['target_user_id' => $uid]);
+            send_message($uid, 'note', 'Welcome! Your account was approved', 'An admin approved your account. You can now read, search and share fixes.', null, (int)$me['id']);
+            flash('Approved ' . admin_username($uid) . '. They can log in now.');
+            break;
+
+        case 'reject':
+            $st = $pdo->prepare('SELECT username FROM users WHERE id = ? AND approved = 0');
+            $st->execute([$uid]);
+            if ($name = $st->fetchColumn()) {
+                audit('user.reject', "Rejected and deleted the sign-up $name", ['target_user_id' => $uid]);
+                $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
+                flash("Rejected the sign-up $name. The account was deleted.");
+            }
             break;
 
         case 'toggle_admin':

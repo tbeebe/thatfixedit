@@ -2,20 +2,49 @@
 declare(strict_types=1);
 
 /*
- * Self sign-up (config 'allow_signup', default off): people create their own contributor account at
- * /signup. New accounts are ordinary contributors (no admin rights, no document import); admins get a
- * message about each one, and it's in the audit log. Limited per IP address, with a hidden field that
- * catches form-filling bots. Note: on a members-only site (auth_only), anyone who signs up can read it.
+ * Self sign-up (config 'signup_mode', default 'off'): people create their own contributor account at /signup.
+ *   open      anyone can sign up and use the account straight away
+ *   approval  accounts wait until an admin approves them on /admin/users
+ *   code      sign-up needs the code in 'signup_code' (shared internally)
+ * New accounts are ordinary contributors (no admin rights, no document import); admins get a message about
+ * each one, and it's in the audit log. Limited per IP address (wrong codes count too), with a hidden field
+ * that catches form-filling bots. On a members-only site with open sign-up, anyone who signs up can read it.
  */
 
 const SIGNUPS_PER_IP_PER_HOUR = 5;
 const RESERVED_USERNAMES = ['admin', 'administrator', 'root', 'system', 'support', 'help', 'api', 'mcp', 'www', 'mail', 'webmaster',
     'postmaster', 'hostmaster', 'security', 'abuse', 'noreply', 'no-reply', 'moderator', 'staff', 'official', 'anonymous', 'guest', 'test'];
 
+const SIGNUP_MODES = ['off' => 'Off: admins add accounts', 'open' => 'Open sign-up', 'approval' => 'Admin approval', 'code' => 'Sign-up code'];
+
+/** 'off', 'open', 'approval' or 'code'. ('allow_signup' => true from an older config means 'open'.) */
+function signup_mode(): string
+{
+    $m = config('signup_mode');
+    if (is_string($m) && isset(SIGNUP_MODES[$m])) {
+        return $m === 'code' && signup_code() === '' ? 'off' : $m; // a code mode without a code can't be used
+    }
+    $legacy = config('allow_signup', false);
+    return $legacy === true || (is_string($legacy) && in_array(strtolower(trim($legacy)), ['true', '1', 'on', 'yes'], true)) ? 'open' : 'off';
+}
+
+function signup_code(): string
+{
+    return trim((string)config('signup_code', ''));
+}
+
 function allow_signup(): bool
 {
-    $v = config('allow_signup', false);
-    return $v === true || $v === 1 || (is_string($v) && in_array(strtolower(trim($v)), ['true', '1', 'on', 'yes'], true));
+    return signup_mode() !== 'off';
+}
+
+function pending_user_count(): int
+{
+    try {
+        return (int)db()->query('SELECT COUNT(*) FROM users WHERE approved = 0')->fetchColumn();
+    } catch (PDOException) {
+        return 0;
+    }
 }
 
 /** GET /signup */
@@ -42,6 +71,7 @@ function do_signup(): never
     $pdo = db();
     $ip = client_ip();
     $next = safe_next($_POST['next'] ?? null);
+    $mode = signup_mode();
     $form = [
         'username' => strtolower(trim((string)($_POST['username'] ?? ''))),
         'display_name' => trim(preg_replace('/\s+/u', ' ', clean_text_line((string)($_POST['display_name'] ?? ''))) ?? ''),
@@ -60,6 +90,11 @@ function do_signup(): never
     }
 
     $errors = [];
+    if ($mode === 'code' && !hash_equals(strtolower(signup_code()), strtolower(trim((string)($_POST['signup_code'] ?? ''))))) {
+        // Wrong codes count toward the hourly limit, so the code can't be guessed by trying.
+        $pdo->prepare("INSERT INTO login_attempts (ip, username) VALUES (?, '(signup)')")->execute([$ip]);
+        page_signup(['errors' => ['That sign-up code isn\'t right. Ask whoever invited you for the current code.'], 'form' => $form, 'next' => $next]);
+    }
     if (!preg_match('/^[a-z0-9_.-]{3,50}$/', $form['username'])) {
         $errors[] = 'Username: 3–50 characters, using letters, numbers, dots, dashes and underscores.';
     } elseif (in_array($form['username'], RESERVED_USERNAMES, true)) {
@@ -92,15 +127,21 @@ function do_signup(): never
     }
 
     $pdo->prepare("INSERT INTO login_attempts (ip, username) VALUES (?, '(signup)')")->execute([$ip]); // counts toward the hourly limit
-    $pdo->prepare('INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)')
-        ->execute([$form['username'], char_cut($form['display_name'], 100), password_hash($pass, PASSWORD_DEFAULT)]);
+    $pending = $mode === 'approval';
+    $pdo->prepare('INSERT INTO users (username, display_name, password_hash, approved) VALUES (?, ?, ?, ?)')
+        ->execute([$form['username'], char_cut($form['display_name'], 100), password_hash($pass, PASSWORD_DEFAULT), $pending ? 0 : 1]);
     $uid = (int)$pdo->lastInsertId();
     $user = ['id' => $uid, 'username' => $form['username']];
-    audit('user.signup', "Created their own account: {$form['username']} (\"{$form['display_name']}\")", ['user' => $user, 'target_user_id' => $uid]);
-    foreach ($pdo->query('SELECT id FROM users WHERE is_admin = 1')->fetchAll(PDO::FETCH_COLUMN) as $admin) {
-        send_message((int)$admin, 'note', "New account: {$form['display_name']} ({$form['username']})",
-            "{$form['display_name']} created an account with the username {$form['username']}." . (auth_only() ? ' This library is members-only, so they can now read everything.' : '')
-            . "\n\nManage accounts: " . url('/admin/users'));
+    audit('user.signup', "Created their own account: {$form['username']} (\"{$form['display_name']}\")" . ($pending ? ', waiting for approval' : ($mode === 'code' ? ', with the sign-up code' : '')),
+        ['user' => $user, 'target_user_id' => $uid]);
+    foreach ($pdo->query('SELECT id FROM users WHERE is_admin = 1 AND approved = 1')->fetchAll(PDO::FETCH_COLUMN) as $admin) {
+        send_message((int)$admin, 'note', ($pending ? 'Account waiting for approval: ' : 'New account: ') . "{$form['display_name']} ({$form['username']})",
+            "{$form['display_name']} created an account with the username {$form['username']}."
+            . ($pending ? ' They can\'t log in until an admin approves it.' : (auth_only() ? ' This library is members-only, so they can now read everything.' : ''))
+            . "\n\n" . ($pending ? 'Approve or reject it: ' : 'Manage accounts: ') . url('/admin/users'));
+    }
+    if ($pending) {
+        render('signup_pending', ['name' => $form['display_name']], ['title' => 'Account created', 'robots' => 'noindex']);
     }
 
     session_regenerate_id(true);

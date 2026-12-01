@@ -13,7 +13,10 @@
     <tr>
       <td><?= e($u['username']) ?></td>
       <td><?= e($u['display_name']) ?></td>
-      <td><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?><?= $u['is_test_account'] ? ' <span class="badge badge-test">Test account</span>' : '' ?><?= $u['allow_ai_import'] ? ' <span class="badge">AI import</span>' : '' ?></td>
+      <td><?php if (!$u['approved']): ?><span class="badge badge-held">Waiting for approval</span>
+          <form method="post" action="/admin/users" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="approve"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><button class="btn btn-small">Approve</button></form>
+          <form method="post" action="/admin/users" class="inline js-confirm" data-confirm="Reject <?= e($u['username']) ?> and delete the account?"><?= csrf_field() ?><input type="hidden" name="action" value="reject"><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><button class="linklike danger">Reject</button></form><br>
+        <?php endif; ?><?= $u['is_admin'] ? '<span class="badge badge-ok">Admin</span>' : 'Contributor' ?><?= $u['is_test_account'] ? ' <span class="badge badge-test">Test account</span>' : '' ?><?= $u['allow_ai_import'] ? ' <span class="badge">AI import</span>' : '' ?></td>
       <td><?= (int)$u['fix_count'] ?></td>
       <td><?= e($u['last_login_at'] ? fmt_date($u['last_login_at']) : 'never') ?></td>
       <td>
