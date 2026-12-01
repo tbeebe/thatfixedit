@@ -357,7 +357,7 @@ function mcp_tools_call(array $p): array
     } catch (McpToolError $e) {
         return mcp_result(['error' => $e->getMessage()], $e->getMessage(), true);
     }
-    throw new McpError(-32602, "Unknown tool: $name");
+    throw new McpError("Unknown tool: $name", -32602);
 }
 
 function mcp_needs_key_and(callable $check): void
@@ -458,12 +458,12 @@ function mcp_resource_read(string $uri): array
         try {
             $fix = mcp_readable_fix((int)$m[1]);
         } catch (McpToolError $e) {
-            throw new McpError(-32002, $e->getMessage());
+            throw new McpError($e->getMessage(), -32002);
         }
         return ['contents' => [['uri' => $uri, 'mimeType' => 'text/markdown',
             'text' => fix_as_markdown($fix, fix_messages((int)$fix['id']), worked_list((int)$fix['id'], 10))]]];
     }
-    throw new McpError(-32002, "Resource not found: $uri");
+    throw new McpError("Resource not found: $uri", -32002);
 }
 
 function mcp_guidelines(): string
@@ -546,7 +546,7 @@ function mcp_write_article_prompt(string $template, string $topic): string
 {
     $t = fix_templates()[$template] ?? null;
     if (!$t) {
-        throw new McpError(-32602, 'Unknown template. Use one of: ' . implode(', ', array_keys(fix_templates())));
+        throw new McpError('Unknown template. Use one of: ' . implode(', ', array_keys(fix_templates())), -32602);
     }
     return "Write a {$t['name']} about: " . ($topic ?: '(topic)') . "\n\n"
         . "Use this structure for the article body (kind \"article\"), filling every section from what we know; ask me for anything you'd otherwise have to guess:\n\n{$t['body']}\n\n"
